@@ -153,3 +153,7 @@ docs/img/{vi,en}/       screenshots used by the guide and this README
 
 Chip data from the Atmel/Microchip datasheets listed above. Generated code uses avr-libc. Board definitions follow the
 Arduino AVR core and the ATtiny core by David A. Mellis.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The tool uses PySide6 (LGPL) and, for the exe, PyInstaller; the generated code is yours.

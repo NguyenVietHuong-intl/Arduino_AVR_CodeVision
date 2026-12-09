@@ -1,0 +1,1590 @@
+﻿                       Hướng dẫn sử dụng AVR CodeWizard                       
+      Công cụ sinh code cho ATmega328P và ATtiny85 – AVR-GCC và Arduino       
+
+==============================================================================
+1. GIỚI THIỆU
+==============================================================================
+AVR CodeWizard là công cụ sinh code khởi tạo cho ATmega328P và ATtiny85, làm
+việc giống CodeVisionAVR CodeWizard và STM32CubeMX: bạn chọn chân, clock và
+ngoại vi trên giao diện, công cụ sinh code C ghi thẳng thanh ghi, tính fuse,
+rồi build và nạp chip.
+
+Công cụ có hai kiểu project và một tuỳ chọn tách file:
+
+  - AVR-GCC: main.c + Makefile, dùng với Microchip Studio hoặc avr-gcc.
+  - Arduino: sketch <Tên>.ino, phần khởi tạo nằm trong setup(), code chính
+    viết trong loop().
+  - Tách file: mỗi ngoại vi một cặp .c/.h riêng (timer.c, usart.c, i2c.c,
+    adc.c…). Dùng được cho cả hai kiểu trên.
+
+  * Mẹo: Đọc theo thứ tự: mục 2 (công cụ giúp gì cho bạn), mục 4 (đối chiếu
+    với Arduino), mục 5 (thanh ghi đằng sau) và mục 6 (9 ví dụ từng bước:
+    Blink, nút nhấn, Serial, analogRead, PWM, ngắt ngoài, millis, I2C,
+    ATtiny85). Các mục sau dùng để tra cứu khi cần.
+
+==============================================================================
+2. CÔNG CỤ NÀY GIÚP GÌ CHO BẠN?
+==============================================================================
+Có ba cách để lập trình một con AVR:
+
+  - Arduino: nhanh, dễ, nhưng mọi thứ bị giấu trong thư viện. Bạn gọi
+    digitalWrite() mà không biết chip thật sự làm gì.
+  - Viết tay từ datasheet: hiểu sâu nhất, nhưng phải tự tra hàng trăm trang,
+    tự tính từng con số. Chỉ cần sai một bit là chương trình chạy sai mà rất
+    khó tìm.
+  - AVR CodeWizard: bạn chọn trên giao diện như Arduino, công cụ viết ra code
+    thanh ghi giống như viết tay từ datasheet, có chú thích từng bit. Vừa
+    nhanh, vừa thấy rõ phần cứng.
+  * Thấy thanh ghi
+      Arduino: Không, bị giấu trong core
+      Viết tay từ datasheet: Có, nhưng tự tra từng bit
+      AVR CodeWizard: Có: mỗi lựa chọn hiện thành một dòng thanh ghi có chú
+      thích
+  * Tính UBRR, OCR, bộ chia, TWBR
+      Arduino: Tự động nhưng không thấy
+      Viết tay từ datasheet: Tự tính tay, dễ sai
+      AVR CodeWizard: Tự động, in cả kết quả và sai số
+  * Fuse (clock, BOD…)
+      Arduino: IDE đặt sẵn theo board
+      Viết tay từ datasheet: Tự tính từng bit, dễ khoá chip
+      AVR CodeWizard: Tính từ lựa chọn, cảnh báo fuse nguy hiểm
+  * Hai chức năng dùng chung một chân
+      Arduino: Không báo
+      Viết tay từ datasheet: Không báo
+      AVR CodeWizard: Tô đỏ chân + cảnh báo
+  * Kích thước và tốc độ
+      Arduino: Lớn hơn, chậm hơn
+      Viết tay từ datasheet: Nhỏ, nhanh nhất
+      AVR CodeWizard: Nhỏ, nhanh như viết tay
+  * Đổi cấu hình sau này
+      Arduino: Sửa code
+      Viết tay từ datasheet: Sửa nhiều chỗ, dễ sót
+      AVR CodeWizard: Đổi trên giao diện, code của bạn được giữ
+
+2.1. Những ưu điểm cụ thể
+-------------------------
+  1. Học thanh ghi bằng cách nhìn: đổi một ô trên giao diện, khung Code bên
+     phải đổi ngay. Ví dụ đổi Clock của Timer1 từ clk/64 sang clk/256, bạn
+     thấy ba bit CS12:CS11:CS10 đổi từ 011 thành 100, và chú thích đổi từ
+     "tick 4 us" thành "tick 16 us". Không cần đọc hết datasheet mới bắt đầu
+     được.
+  2. Không phải tính tay: tốc độ baud (UBRR) kèm sai số, giá trị timer theo
+     chu kỳ mong muốn, tần số PWM, tần số I2C (TWBR), bộ chia ADC nằm trong
+     50–200 kHz, và cả ba byte fuse. Đây là những chỗ sinh viên hay tính sai
+     nhất.
+  3. Báo lỗi trước khi nạp: chân bị hai chức năng dùng chung thì tô đỏ. Tab
+     Cảnh báo liệt kê các trường hợp như sai số baud quá lớn, fuse làm mất khả
+     năng nạp, hay dùng chung với core Arduino.
+  4. Code nhỏ và nhanh như viết tay. Đo thật bằng avr-gcc trên máy: chương
+     trình Blink ở ví dụ 1 chiếm 214 byte flash, còn Blink của Arduino IDE
+     (board Uno) chiếm 924 byte. LED_HIGH() dịch ra 1 lệnh máy (2 chu kỳ);
+     digitalWrite() là một hàm 66 lệnh, mỗi lần gọi mất khoảng 50 chu kỳ.
+  5. Code dễ đọc như tài liệu: mỗi hàm init có chú thích nói rõ cấu hình
+     ("8N1, Baud 9600, error +0.16%", "Fast PWM: 976.562 Hz"…). Mỗi thanh ghi
+     được viết đủ 8 bit với đúng tên trong datasheet.
+  6. Không mất code khi sửa cấu hình: code bạn viết trong các ô USER CODE được
+     giữ lại mỗi lần sinh lại.
+  7. Một cấu hình, hai đầu ra: xuất sketch .ino để dùng tiếp thư viện Arduino,
+     hoặc main.c thuần C để học và làm sản phẩm. Có thể chuyển dần từ Arduino
+     sang lập trình thanh ghi mà không phải viết lại.
+  8. Tất cả trong một chỗ: chọn chân, sinh code, build, nạp flash, ghi fuse;
+     không phải gõ lệnh avrdude.
+
+2.2. Học thanh ghi với công cụ này như thế nào?
+-----------------------------------------------
+Lộ trình gợi ý cho học sinh, sinh viên:
+
+  1. Làm các ví dụ ở mục 6 với kiểu Arduino (.ino) để thấy chương trình chạy
+     giống như Arduino quen thuộc.
+  2. Chuyển Kiểu project sang AVR-GCC, mở main.c, đọc các hàm *_init() và chú
+     thích phía trên chúng.
+  3. Đổi từng lựa chọn một trên giao diện và nhìn dòng nào trong khung Code
+     thay đổi.
+  4. Gặp tên bit lạ (CS12, UCSZ01, REFS0…), mở datasheet và tìm (Ctrl+F) đúng
+     tên đó để đọc bảng giải thích.
+  5. Tự kiểm tra: tính tay một con số rồi so với công cụ (xem bài tập bên
+     dưới).
+
+> Bài tập: tốc độ baud 115200 ở 16 MHz
+Tính UBRR = 16 000 000 / (16 × 115200) − 1 ≈ 7,68. Công cụ làm tròn 16 000 000
+/ (16 × 115200) = 8,68 thành 9, nên UBRR = 8 và baud thật = 16 000 000 / (16 ×
+9) = 111 111, sai số −3,5 %. Sai số này quá lớn, dễ nhận sai ký tự, và công cụ
+sẽ báo trong tab Cảnh báo.
+
+Tick "Double speed (U2X)" thì công thức dùng 8 thay cho 16: UBRR = 16, baud
+thật = 117 647, sai số +2,1 %, chấp nhận được. Đây chính là lý do Serial của
+Arduino luôn thử bật U2X trước (xem HardwareSerial.cpp trong core Arduino).
+Bạn tự thấy điều đó chỉ bằng một cú tick.
+
+==============================================================================
+3. CÀI ĐẶT VÀ CHẠY
+==============================================================================
+
+3.1. Chạy công cụ
+-----------------
+  - Bản exe: AVR_CodeWizard\dist\AVRCodeWizard\AVRCodeWizard.exe (không cần
+    cài Python).
+  - Từ mã nguồn: nhấp đúp run_app.bat (cần Python và PySide6).
+
+3.2. Trình biên dịch và nạp: chỉ cần cài Arduino IDE
+----------------------------------------------------
+Công cụ cần avr-gcc (biên dịch) và avrdude (nạp chip). Cách đơn giản nhất là
+cài Arduino IDE. Công cụ tự tìm các chương trình này, không cần chỉnh PATH.
+
+  * Arduino IDE 1.8.x
+      Cần làm thêm: Không cần gì: avr-gcc và avrdude có sẵn trong thư mục cài
+      đặt.
+  * Arduino IDE 2.x
+      Cần làm thêm: Mở IDE một lần, vào Boards Manager cài "Arduino AVR
+      Boards" (thường IDE tự hỏi lúc mở lần đầu). IDE 2.x có sẵn arduino-cli
+      bên trong nên kiểu .ino cũng build/nạp được.
+  * Arduino CLI
+      Cần làm thêm: Chạy: arduino-cli core install arduino:avr
+  * Microchip Studio
+      Cần làm thêm: Chỉ có avr-gcc, KHÔNG có avrdude: build được nhưng không
+      nạp được. Cài thêm Arduino IDE.
+
+Chỉ khi viết sketch .ino cho ATtiny85 mới cần thêm board ATtiny. Trong Arduino
+IDE: File → Preferences → Additional boards manager URLs, dán địa chỉ bên
+dưới, rồi vào Boards Manager cài "attiny". Với Arduino CLI:
+
+    arduino-cli core install attiny:avr --additional-urls https://raw.githubusercontent.com/damellis/attiny/ide-1.6.x-boards-manager/package_damellis_attiny_index.json
+
+Kiểu AVR-GCC (main.c) cho ATtiny85 không cần board này.
+
+==============================================================================
+4. BẮT ĐẦU NHANH CHO NGƯỜI QUEN ARDUINO
+==============================================================================
+Nếu bạn đã viết code Arduino thì bạn đã biết gần hết. Khác biệt chính chỉ có
+ba điều:
+
+  1. pinMode(), Serial.begin(), cấu hình timer… không gõ bằng tay nữa mà chọn
+     trên giao diện. Công cụ sinh sẵn các hàm khởi tạo (gpio_init(),
+     usart_init()…) và gọi chúng giúp bạn.
+  2. Chân được gọi theo tên của chip (PB5, PD2, PC0…) chứ không theo số D13,
+     D2, A0. Bảng ở mục dưới cho biết chân nào là chân nào. Đặt label cho chân
+     thì dùng tên đó luôn.
+  3. Code của bạn viết vào các ô có sẵn, nằm giữa hai dòng /* USER CODE BEGIN
+     … */ và /* USER CODE END … */. Ô WHILE tương đương loop(), ô 2 tương
+     đương phần cuối của setup().
+
+4.1. Chân Arduino tương ứng với chân nào của chip
+-------------------------------------------------
+Arduino Uno, Nano và Pro Mini đều dùng ATmega328P với cách đánh số như sau (số
+chân là số trên vỏ DIP-28):
+
+  * D0 / D1
+      Chân chip: PD0 / PD1 (chân 2, 3)
+      Chức năng thường dùng: RX / TX của Serial (USART)
+  * D2 / D3
+      Chân chip: PD2 / PD3 (chân 4, 5)
+      Chức năng thường dùng: Ngắt ngoài INT0 / INT1; D3 có PWM (OC2B)
+  * D4
+      Chân chip: PD4 (chân 6)
+      Chức năng thường dùng: XCK (USART đồng bộ)
+  * D5 / D6
+      Chân chip: PD5 / PD6 (chân 11, 12)
+      Chức năng thường dùng: PWM Timer0 (OC0B / OC0A)
+  * D7
+      Chân chip: PD7 (chân 13)
+      Chức năng thường dùng: Analog comparator AIN1
+  * D8
+      Chân chip: PB0 (chân 14)
+      Chức năng thường dùng: Input capture ICP1, CLKO
+  * D9 / D10
+      Chân chip: PB1 / PB2 (chân 15, 16)
+      Chức năng thường dùng: PWM Timer1 (OC1A / OC1B); D10 = SS của SPI
+  * D11 / D12 / D13
+      Chân chip: PB3 / PB4 / PB5 (chân 17, 18, 19)
+      Chức năng thường dùng: SPI MOSI / MISO / SCK; D11 có PWM (OC2A); D13 có
+      LED trên board
+  * A0 … A3
+      Chân chip: PC0 … PC3 (chân 23 … 26)
+      Chức năng thường dùng: ADC kênh 0 … 3
+  * A4 / A5
+      Chân chip: PC4 / PC5 (chân 27, 28)
+      Chức năng thường dùng: ADC 4 / 5; SDA / SCL của I2C
+  * RESET
+      Chân chip: PC6 (chân 1)
+      Chức năng thường dùng: Chân reset
+
+ATtiny85 (core attiny của Arduino IDE):
+
+  * D0
+      Chân chip: PB0 (chân 5)
+      Chức năng thường dùng: PWM (OC0A), SDA / DI
+  * D1
+      Chân chip: PB1 (chân 6)
+      Chức năng thường dùng: PWM (OC0B / OC1A), DO
+  * D2 / A1
+      Chân chip: PB2 (chân 7)
+      Chức năng thường dùng: ADC1, SCL / USCK, ngắt INT0
+  * D3 / A3
+      Chân chip: PB3 (chân 2)
+      Chức năng thường dùng: ADC3, XTAL1
+  * D4 / A2
+      Chân chip: PB4 (chân 3)
+      Chức năng thường dùng: ADC2, PWM (OC1B), XTAL2
+  * D5 / A0
+      Chân chip: PB5 (chân 1)
+      Chức năng thường dùng: RESET (chỉ dùng làm I/O khi bật RSTDISBL – mất
+      ISP!)
+
+4.2. Lệnh Arduino và cách làm tương ứng
+---------------------------------------
+Cột giữa là việc bạn làm trên giao diện (chỉ làm một lần), cột phải là lệnh
+bạn gõ trong code.
+
+  * pinMode(13, OUTPUT)
+      Trên giao diện: Click chân PB5 → GPIO Output = 0, Đặt label… LED
+      Trong code: (không cần gõ)
+  * pinMode(2, INPUT_PULLUP)
+      Trên giao diện: Click PD2 → GPIO Input pull-up, label NUT
+      Trong code: (không cần gõ)
+  * digitalWrite(13, HIGH / LOW)
+      Trong code: LED_HIGH();  LED_LOW();
+  * digitalWrite(13, !digitalRead(13))
+      Trong code: LED_TOGGLE();
+  * digitalRead(2)
+      Trong code: NUT_READ()  (trả về 0 hoặc 1)
+  * delay(500)
+      Trong code: _delay_ms(500);  (kiểu .ino: delay(500) vẫn dùng được)
+  * delayMicroseconds(10)
+      Trong code: _delay_us(10);
+  * Serial.begin(9600)
+      Trên giao diện: Trang USART0: Receiver, Transmitter, Baud = 9600, tick
+      printf
+      Trong code: (không cần gõ)
+  * Serial.print("abc")
+      Trong code: printf("abc");  hoặc  usart_puts("abc");
+  * Serial.println(x)
+      Trong code: printf("%d\r\n", x);
+  * Serial.available()
+      Trên giao diện: Tick "Ngắt RX + bộ đệm vòng"
+      Trong code: usart_available()
+  * Serial.read()
+      Trong code: usart_getc()
+  * analogRead(A0)
+      Trên giao diện: Click PC0 → ADC0 (ADC)
+      Trong code: read_adc(0)
+  * analogWrite(11, 128)
+      Trên giao diện: Click PB3 → OC2A (PWM Timer2)
+      Trong code: OCR2A = 128;
+  * attachInterrupt(0, ham, FALLING)
+      Trên giao diện: Click PD2 → INT0, Kích hoạt khi = Cạnh xuống
+      Trong code: viết thân hàm vào ô USER CODE INT0_vect
+  * millis()
+      Trên giao diện: Timer1 → Tính theo chu kỳ ngắt… = 1 ms
+      Trong code: tự đếm trong ô TIMER1_COMPA_vect (ví dụ 7)
+  * Wire.begin()
+      Trên giao diện: Click PC4 → SDA (TWI/I2C), Master
+      Trong code: (không cần gõ)
+  * Wire.beginTransmission(a) / write / endTransmission()
+      Trong code: i2c_start(a << 1); i2c_write(x); i2c_stop();
+  * Wire.requestFrom(a, n) / read()
+      Trong code: i2c_start((a << 1) | 1); i2c_read(1) … i2c_read(0);
+      i2c_stop();
+  * SPI.begin() / SPI.transfer(x)
+      Trên giao diện: Trang SPI: Bật SPI, Master, mode, tốc độ
+      Trong code: spi_transfer(x)
+  * noInterrupts() / interrupts()
+      Trong code: cli(); / sei();
+
+  * Mẹo: Label do bạn đặt sẽ được viết HOA trong code: đặt label "led" thì
+    dùng LED_HIGH(). Label phải là tên C hợp lệ (chữ, số, gạch dưới, không
+    dấu, không bắt đầu bằng số).
+
+4.3. setup() và loop() nằm ở đâu
+--------------------------------
+Kiểu AVR-GCC sinh ra hàm main(). Nó làm đúng việc mà Arduino làm ngầm: gọi
+setup() một lần, rồi gọi loop() mãi mãi. Bạn chỉ viết vào các ô USER CODE:
+
+    /* USER CODE BEGIN Variables */
+    volatile int dem = 0;           ← biến toàn cục (như đầu sketch Arduino)
+    /* USER CODE END Variables */
+    
+    ISR(TIMER1_COMPA_vect)          ← hàm ngắt (như hàm trong attachInterrupt)
+    {
+        /* USER CODE BEGIN TIMER1_COMPA_vect */
+        dem++;
+        /* USER CODE END TIMER1_COMPA_vect */
+    }
+    
+    /* USER CODE BEGIN 0 */
+    void ham_cua_ban(void) { ... }  ← các hàm bạn tự viết
+    /* USER CODE END 0 */
+    
+    int main(void)
+    {
+        gpio_init();                ← = pinMode(...)     : tự sinh
+        usart_init();               ← = Serial.begin(...) : tự sinh
+        sei();                      ← bật ngắt toàn cục
+    
+        /* USER CODE BEGIN 2 */
+        printf("Bat dau\r\n");     ← phần còn lại của setup()
+        /* USER CODE END 2 */
+    
+        while (1)
+        {
+            /* USER CODE BEGIN WHILE */
+            LED_TOGGLE();           ← nội dung loop()
+            _delay_ms(500);
+            /* USER CODE END WHILE */
+        }
+    }
+
+  * Includes
+      Tương đương trong Arduino: Các dòng #include ở đầu sketch
+  * Variables
+      Tương đương trong Arduino: Biến toàn cục ở đầu sketch
+  * 0
+      Tương đương trong Arduino: Các hàm bạn tự viết
+  * 1
+      Tương đương trong Arduino: Đầu setup(), trước khi các ngoại vi được khởi
+      tạo (hiếm khi dùng)
+  * 2
+      Tương đương trong Arduino: Phần còn lại của setup()
+  * WHILE
+      Tương đương trong Arduino: loop()
+  * <tên vector>_vect
+      Tương đương trong Arduino: Hàm xử lý ngắt (attachInterrupt, ISR)
+  * 4
+      Tương đương trong Arduino: Cuối file: hàm phụ, code cũ được giữ lại
+
+Kiểu Arduino (.ino) thì giữ nguyên setup() và loop(): các hàm khởi tạo được
+gọi ở đầu setup(), ô 2 nằm ngay sau đó, ô WHILE nằm trong loop().
+
+  !! Chỉ viết trong các ô USER CODE. Phần nằm ngoài sẽ bị ghi đè khi bạn bấm
+     Lưu lần sau (ví dụ sau khi đổi cấu hình). Muốn đổi pinMode, tốc độ
+     Serial… thì đổi trên giao diện rồi Lưu.
+
+4.4. Nên chọn AVR-GCC hay Arduino (.ino)?
+-----------------------------------------
+  * Mở bằng
+      AVR-GCC (main.c): Microchip Studio, VS Code + make, hoặc bấm Build ngay
+      trong công cụ
+      Arduino (.ino): Arduino IDE, hoặc bấm Build ngay trong công cụ
+  * Dùng thư viện Arduino (Servo, LiquidCrystal…)
+      AVR-GCC (main.c): Không
+      Arduino (.ino): Có
+  * delay(), millis(), Serial
+      AVR-GCC (main.c): Không có, dùng _delay_ms, Timer, printf
+      Arduino (.ino): Có sẵn
+  * Timer0
+      AVR-GCC (main.c): Dùng tự do
+      Arduino (.ino): Đã bị millis() dùng, không nên đổi
+  * Kích thước code
+      AVR-GCC (main.c): Nhỏ nhất
+      Arduino (.ino): Lớn hơn (thêm core Arduino)
+  * Nạp
+      AVR-GCC (main.c): USBasp, Arduino as ISP… (không cần bootloader)
+      Arduino (.ino): Qua cổng COM (bootloader) hoặc mạch nạp
+
+Gợi ý: mới chuyển từ Arduino và còn cần thư viện Arduino thì chọn .ino; muốn
+code gọn, chạy nhanh, hiểu rõ thanh ghi thì chọn AVR-GCC. Đổi qua lại bất cứ
+lúc nào: code trong các ô USER CODE được chuyển theo.
+
+==============================================================================
+5. THANH GHI ĐẰNG SAU: ĐỌC HIỂU CODE SINH RA
+==============================================================================
+Các hàm như LED_HIGH(), read_adc(), i2c_start() chỉ là lớp vỏ cho dễ dùng. Bên
+trong, mọi thứ đều là đọc và ghi thanh ghi. Hiểu thanh ghi thì bạn hiểu chip
+thật sự làm gì, và đọc được mọi code AVR khác.
+
+5.1. Thanh ghi là gì?
+---------------------
+Thanh ghi là một ô nhớ 8 bit đặc biệt, nối thẳng vào phần cứng. Hãy hình dung
+nó như một dãy 8 công tắc, đánh số từ bit 7 (trái) đến bit 0 (phải). Gạt công
+tắc lên (1) hay xuống (0) sẽ bật/tắt một chức năng thật: chân thành output,
+timer chạy, ngắt được phép…
+
+    bit:     7   6   5   4   3   2   1   0
+    DDRB = [ 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 ]  = 0b00100000 = 0x20 = 32
+                     ^
+                     bit 5 = 1  ->  chân PB5 là output
+
+Mỗi bit có tên riêng trong datasheet (DDB5, CS12, TXEN0…). Tên đó được khai
+báo sẵn trong <avr/io.h> bằng chính số thứ tự của bit, ví dụ DDB5 = 5, nên có
+thể viết (1<<DDB5).
+
+5.2. Bốn phép toán bit cần nhớ
+------------------------------
+  * Tạo mặt nạ bit n
+      Viết: (1<<n)
+      Ví dụ (bit 5 của PORTB): (1<<5) = 0b00100000
+  * Bật bit n, giữ các bit khác
+      Viết: REG |= (1<<n);
+      Ví dụ (bit 5 của PORTB): PORTB |= (1<<5);   // LED_HIGH()
+  * Tắt bit n, giữ các bit khác
+      Viết: REG &= ~(1<<n);
+      Ví dụ (bit 5 của PORTB): PORTB &= ~(1<<5);  // LED_LOW()
+  * Đảo bit n
+      Viết: REG ^= (1<<n);
+      Ví dụ (bit 5 của PORTB): PORTB ^= (1<<5);
+  * Đọc bit n (0 hoặc 1)
+      Viết: (REG >> n) & 1
+      Ví dụ (bit 5 của PORTB): (PINB >> 5) & 1    // LED_READ()
+
+Ví dụ: PORTB đang là 0b00000001. Sau PORTB |= (1<<5) thì PORTB = 0b00100001:
+bit 5 được bật, bit 0 vẫn giữ nguyên. Nếu viết PORTB = (1<<5) thì bit 0 bị xoá
+mất. Đây là lỗi sinh viên hay gặp.
+
+5.3. GPIO: ba thanh ghi DDRx, PORTx, PINx
+-----------------------------------------
+Mỗi port (B, C, D) có ba thanh ghi, mỗi bit ứng với một chân:
+
+  - DDRx (Data Direction): 1 = output, 0 = input.
+  - PORTx: với output thì là mức ra (1 = 5 V, 0 = 0 V); với input thì 1 = bật
+    điện trở kéo lên.
+  - PINx: đọc mức điện áp thật trên chân. Ghi 1 vào PINx thì đảo bit PORTx
+    tương ứng (cách LED_TOGGLE() hoạt động).
+  * 0
+      PORTxn: 0
+      Chân trở thành: Input, thả nổi (Hi-Z)
+      Arduino: pinMode(n, INPUT)
+  * 0
+      PORTxn: 1
+      Chân trở thành: Input có pull-up
+      Arduino: pinMode(n, INPUT_PULLUP)
+  * 1
+      PORTxn: 0
+      Chân trở thành: Output mức 0 (0 V)
+      Arduino: pinMode(n, OUTPUT); digitalWrite(n, LOW)
+  * 1
+      PORTxn: 1
+      Chân trở thành: Output mức 1 (5 V)
+      Arduino: pinMode(n, OUTPUT); digitalWrite(n, HIGH)
+
+Bốn dòng này chính là bốn lựa chọn "GPIO Input / Input pull-up / Output = 0 /
+Output = 1" khi click vào một chân.
+
+5.4. Đọc một dòng thanh ghi do công cụ sinh ra
+----------------------------------------------
+
+    /* Port B: Bit7=In(XTAL2) Bit6=In(XTAL1) Bit5=Out(LED) Bit4=In ... Bit0=In */
+    DDRB = (0<<DDB7) | (0<<DDB6) | (1<<DDB5) | (0<<DDB4) | (0<<DDB3) | (0<<DDB2) |
+           (0<<DDB1) | (0<<DDB0);
+
+  - Dòng chú thích phía trên cho biết từng chân đang làm gì, kể cả tên label
+    bạn đặt (LED).
+  - Công cụ viết đủ 8 bit, kể cả bit bằng 0, để dòng code đọc như một bảng:
+    nhìn vào là biết bit nào bật. Muốn đổi thì chỉ cần sửa 0 thành 1.
+  - Viết dài như vậy không làm chương trình chậm hay to hơn. Trình biên dịch
+    tính sẵn cả biểu thức thành một hằng số. Dịch ngược file .elf thật ra được
+    đúng 2 lệnh: ldi r24, 0x20 rồi out 0x04, r24 (0x04 là địa chỉ của DDRB).
+
+5.5. Lựa chọn trên giao diện ứng với thanh ghi nào
+--------------------------------------------------
+Bảng tra cho ATmega328P (ATtiny85 tương tự, tên có thể khác một chút). Mở
+datasheet, tìm đúng tên thanh ghi để đọc chi tiết.
+
+  * Ports: chế độ chân
+      Thanh ghi: DDRx, PORTx
+      Bit: DDxn, PORTxn
+  * Ngắt ngoài: Kích hoạt khi
+      Thanh ghi: EICRA
+      Bit: ISC01:ISC00, ISC11:ISC10
+  * Ngắt ngoài: Bật INT0/INT1
+      Thanh ghi: EIMSK
+      Bit: INT0, INT1
+  * Pin change (PCINT)
+      Thanh ghi: PCMSK0/1/2, PCICR
+      Bit: PCINTn, PCIE0/1/2
+  * Timer: Clock (bộ chia)
+      Thanh ghi: TCCRnB
+      Bit: CSn2:CSn0
+  * Timer: Chế độ (Normal, CTC, PWM)
+      Thanh ghi: TCCRnA, TCCRnB
+      Bit: WGMn3:WGMn0
+  * Timer: Ngõ ra OCnA / OCnB
+      Thanh ghi: TCCRnA
+      Bit: COMnA1:0, COMnB1:0
+  * Timer: Giá trị
+      Thanh ghi: TCNTn, OCRnA, OCRnB, ICR1
+      Bit: (cả thanh ghi)
+  * Timer: Ngắt
+      Thanh ghi: TIMSKn
+      Bit: TOIEn, OCIEnA, OCIEnB, ICIE1
+  * USART: Receiver / Transmitter
+      Thanh ghi: UCSR0B
+      Bit: RXEN0, TXEN0
+  * USART: Baud, Double speed
+      Thanh ghi: UBRR0H/L, UCSR0A
+      Bit: U2X0
+  * USART: Số bit, Parity, Stop
+      Thanh ghi: UCSR0C
+      Bit: UCSZ01:00, UPM01:00, USBS0
+  * USART: Chế độ đồng bộ, XCK
+      Thanh ghi: UCSR0C
+      Bit: UMSEL01:00, UCPOL0
+  * USART: Ngắt
+      Thanh ghi: UCSR0B
+      Bit: RXCIE0, TXCIE0, UDRIE0
+  * SPI
+      Thanh ghi: SPCR, SPSR
+      Bit: SPE, MSTR, CPOL, CPHA, DORD, SPR1:0, SPI2X
+  * TWI: tần số / địa chỉ slave
+      Thanh ghi: TWBR, TWSR, TWAR
+      Bit: TWPS1:0, TWGCE
+  * ADC: tham chiếu, kênh
+      Thanh ghi: ADMUX
+      Bit: REFS1:0, MUX3:0, ADLAR
+  * ADC: clock, ngắt, auto trigger
+      Thanh ghi: ADCSRA, ADCSRB
+      Bit: ADPS2:0, ADIE, ADATE, ADTS2:0
+  * Watchdog
+      Thanh ghi: WDTCSR
+      Bit: WDE, WDIE, WDP3:0
+  * Sleep / Power
+      Thanh ghi: SMCR, PRR
+      Bit: SM2:0, SE, PRxxx
+  * Nguồn clock (fuse)
+      Thanh ghi: Fuse Low
+      Bit: CKSEL3:0, SUT1:0, CKDIV8, CKOUT
+  * Brown-out, EESAVE, RSTDISBL…
+      Thanh ghi: Fuse Extended / High
+      Bit: BODLEVEL2:0, EESAVE, RSTDISBL, SPIEN
+
+5.6. Hàm "bọc" cũng chỉ là thanh ghi, nhưng không tốn thêm gì
+-------------------------------------------------------------
+Các macro mà công cụ sinh ra (LED_HIGH, LED_READ…) là phép thay chữ, không
+phải hàm thật. Khi biên dịch, chúng biến mất và chỉ còn lệnh thanh ghi. So
+sánh đo thật trên máy (avr-gcc, ATmega328P, -Os):
+
+  * Bật LED chân 13
+      Arduino: digitalWrite(13, HIGH);
+      AVR CodeWizard: LED_HIGH();
+  * Trình biên dịch dịch ra
+      Arduino: gọi hàm digitalWrite (66 lệnh): tra 3 bảng trong flash, kiểm
+      tra timer PWM, tắt/bật ngắt
+      AVR CodeWizard: 1 lệnh: sbi 0x05, 5
+  * Thời gian mỗi lần
+      Arduino: khoảng 50 chu kỳ ≈ 3 µs
+      AVR CodeWizard: 2 chu kỳ = 0,125 µs
+  * Cả chương trình Blink
+      Arduino: 924 byte flash
+      AVR CodeWizard: 214 byte flash
+
+Những hàm thật như read_adc() hay usart_putc() chỉ vài dòng, và bạn đọc được
+toàn bộ (xem mục "Đằng sau là thanh ghi nào?" trong từng ví dụ). Không có gì
+bị giấu như trong thư viện Arduino.
+
+  * Mẹo: Bạn luôn có thể bỏ qua các hàm bọc và viết thẳng thanh ghi trong ô
+    USER CODE, ví dụ PORTB |= (1<<PORTB5); thay cho LED_HIGH();. Hai cách cho
+    ra cùng một lệnh máy.
+
+==============================================================================
+6. VÍ DỤ TỪNG BƯỚC (SO SÁNH VỚI CODE ARDUINO)
+==============================================================================
+Mỗi ví dụ gồm: code Arduino quen thuộc → các bước bấm trên giao diện → đoạn
+code bạn gõ vào ô USER CODE → giải thích → thanh ghi đằng sau (phần cứng thực
+sự được cấu hình thế nào). Tất cả ví dụ dùng ATmega328P chạy thạch anh 16 MHz
+(như Arduino Uno), trừ ví dụ cuối dùng ATtiny85.
+
+Các bước chung cho mọi ví dụ:
+
+  1. Bấm Mới, chọn Chip (ATmega328P hoặc ATtiny85).
+  2. Ở trang Chip & Clock / Fuse: gõ Tên dự án, chọn Kiểu project (AVR-GCC
+     hoặc Arduino .ino).
+  3. Làm các bước riêng của ví dụ (bên dưới).
+  4. Bấm Lưu, chọn thư mục. Mở file main.c (hoặc .ino) bằng trình soạn thảo,
+     hoặc chép đoạn code vào đúng ô USER CODE rồi lưu file.
+  5. Bấm Build (F7) để biên dịch, Nạp flash (F8) để nạp. Lần đầu với chip mới:
+     bấm Ghi fuse.
+
+  * Mẹo: Mẹo: sau khi Lưu, bạn có thể sửa file code trong bất kỳ trình soạn
+    thảo nào (Notepad++, VS Code, Arduino IDE). Lần Lưu sau, công cụ đọc lại
+    file và giữ nguyên những gì bạn viết trong các ô USER CODE.
+
+6.1. Ví dụ 1: Nhấp nháy LED (Blink)
+-----------------------------------
+
+> Code Arduino quen thuộc
+
+    void setup() {
+      pinMode(13, OUTPUT);
+    }
+    
+    void loop() {
+      digitalWrite(13, HIGH);
+      delay(500);
+      digitalWrite(13, LOW);
+      delay(500);
+    }
+
+> Bấm trên AVR CodeWizard
+  1. Chân D13 của Uno là PB5 (chân 19). Click chân PB5 trên hình chip, chọn
+     "GPIO Output = 0".
+  2. Click lại PB5, chọn "Đặt label…", gõ LED.
+  3. Không cần viết gì cho setup(): lệnh pinMode đã nằm sẵn trong hàm
+     gpio_init() được sinh ra.
+
+> Code bạn gõ vào các ô USER CODE
+
+    /* USER CODE BEGIN WHILE */
+    LED_HIGH();
+    _delay_ms(500);
+    LED_LOW();
+    _delay_ms(500);
+    /* USER CODE END WHILE */
+
+> Giải thích
+  - LED_HIGH() / LED_LOW() thay cho digitalWrite(13, HIGH/LOW). Có thêm
+    LED_TOGGLE() để đảo trạng thái.
+  - _delay_ms(500) thay cho delay(500). Ở kiểu Arduino (.ino) bạn vẫn dùng
+    delay() bình thường.
+
+> Đằng sau là thanh ghi nào?
+Đây là đoạn code công cụ sinh ra cho ví dụ này (trích từ file sinh ra; dòng
+dài được ngắt cho vừa trang):
+
+    #define LED_HIGH()    (PORTB |= (1<<5))
+    #define LED_LOW()     (PORTB &= ~(1<<5))
+    #define LED_TOGGLE()  (PINB = (1<<5))
+    /* Port B: Bit7=In(XTAL2) Bit6=In(XTAL1) Bit5=Out(LED) Bit4=In Bit3=In Bit2=In Bit1=In Bit0=In */
+    DDRB = (0<<DDB7) | (0<<DDB6) | (1<<DDB5) | (0<<DDB4) | (0<<DDB3) | (0<<DDB2) | (0<<DDB1) |
+           (0<<DDB0);
+    PORTB = (0<<PORTB7) | (0<<PORTB6) | (0<<PORTB5) | (0<<PORTB4) | (0<<PORTB3) | (0<<PORTB2) |
+            (0<<PORTB1) | (0<<PORTB0);
+
+  - DDRB (Data Direction Register B): mỗi bit chọn hướng của một chân port B,
+    1 = output, 0 = input. (1<<DDB5) làm PB5 thành output, chính là
+    pinMode(13, OUTPUT).
+  - PORTB: khi chân là output, bit = mức điện áp ra (1 = 5 V, 0 = 0 V). Ban
+    đầu bằng 0 nên LED tắt.
+  - LED_HIGH() = PORTB |= (1<<5): OR với 0b00100000, chỉ bật bit 5, các bit
+    khác giữ nguyên. Trình biên dịch dịch ra đúng 1 lệnh máy sbi 0x05,5 (2 chu
+    kỳ = 0,125 µs ở 16 MHz).
+  - LED_LOW() = PORTB &= ~(1<<5): AND với 0b11011111, xoá riêng bit 5 (lệnh
+    cbi).
+  - LED_TOGGLE() = PINB = (1<<5): trên ATmega328P/ATtiny85, ghi 1 vào một bit
+    của PINx thì phần cứng đảo bit PORTx tương ứng (datasheet, chương
+    I/O-Ports, "Toggling the Pin").
+
+6.2. Ví dụ 2: Đọc nút nhấn (digitalRead)
+----------------------------------------
+
+> Code Arduino quen thuộc
+
+    void setup() {
+      pinMode(13, OUTPUT);
+      pinMode(2, INPUT_PULLUP);
+    }
+    
+    void loop() {
+      if (digitalRead(2) == LOW)
+        digitalWrite(13, HIGH);
+      else
+        digitalWrite(13, LOW);
+    }
+
+> Bấm trên AVR CodeWizard
+  1. PB5 (D13): "GPIO Output = 0", label LED (như ví dụ Blink).
+  2. PD2 (D2, chân 4): click, chọn "GPIO Input pull-up", đặt label NUT.
+
+> Code bạn gõ vào các ô USER CODE
+
+    /* USER CODE BEGIN WHILE */
+    if (NUT_READ() == 0)
+        LED_HIGH();
+    else
+        LED_LOW();
+    /* USER CODE END WHILE */
+
+> Giải thích
+  - NUT_READ() thay cho digitalRead(2): trả về 0 (LOW) hoặc 1 (HIGH).
+  - Nút nối giữa chân và GND; khi nhấn thì đọc được 0 vì đã bật pull-up.
+
+> Đằng sau là thanh ghi nào?
+Đây là đoạn code công cụ sinh ra cho ví dụ này (trích từ file sinh ra; dòng
+dài được ngắt cho vừa trang):
+
+    #define NUT_READ()    ((PIND >> 2) & 1)
+    /* Port D: Bit7=In Bit6=In Bit5=In Bit4=In Bit3=In Bit2=In(NUT) Bit1=In Bit0=In */
+    DDRD = (0<<DDD7) | (0<<DDD6) | (0<<DDD5) | (0<<DDD4) | (0<<DDD3) | (0<<DDD2) | (0<<DDD1) |
+           (0<<DDD0);
+    PORTD = (0<<PORTD7) | (0<<PORTD6) | (0<<PORTD5) | (0<<PORTD4) | (0<<PORTD3) | (1<<PORTD2) |
+            (0<<PORTD1) | (0<<PORTD0);
+
+  - PD2 là input (bit 2 của DDRD = 0) và bit 2 của PORTD = 1: với chân input,
+    PORTx = 1 nghĩa là bật điện trở kéo lên bên trong chip (20–50 kΩ). Hai
+    dòng này chính là pinMode(2, INPUT_PULLUP).
+  - PIND là thanh ghi chỉ đọc mức điện áp thật trên các chân port D.
+  - NUT_READ() = ((PIND >> 2) & 1): dịch phải 2 bit để bit 2 về vị trí 0, rồi
+    & 1 để bỏ các bit khác. Kết quả 0 hoặc 1, giống digitalRead(2).
+
+6.3. Ví dụ 3: Serial: gửi và nhận ký tự
+---------------------------------------
+
+> Code Arduino quen thuộc
+
+    void setup() {
+      Serial.begin(9600);
+      Serial.println("Xin chao!");
+    }
+    
+    void loop() {
+      if (Serial.available()) {
+        char c = Serial.read();
+        Serial.print("Nhan: ");
+        Serial.println(c);
+      }
+    }
+
+> Bấm trên AVR CodeWizard
+  1. Mở trang USART0: tick Receiver và Transmitter (hoặc click chân PD0 → RXD,
+     PD1 → TXD).
+  2. Baud rate = 9600.
+  3. Tick "Ngắt RX + bộ đệm vòng" (để có usart_available()) và "Chuyển
+     printf() ra USART".
+
+> Code bạn gõ vào các ô USER CODE
+
+    /* USER CODE BEGIN 2 */
+    printf("Xin chao!\r\n");
+    /* USER CODE END 2 */
+
+    /* USER CODE BEGIN WHILE */
+    if (usart_available()) {
+        char c = usart_getc();
+        printf("Nhan: %c\r\n", c);
+    }
+    /* USER CODE END WHILE */
+
+> Giải thích
+  - Serial.begin(9600) → nằm sẵn trong usart_init(), tốc độ chọn trên giao
+    diện.
+  - Serial.print / println → printf("...\r\n") hoặc usart_puts("...").
+  - Serial.available() → usart_available(); Serial.read() → usart_getc().
+  - printf mặc định không in số thực (%f); in số nguyên bằng %d, %u, %ld.
+  - Ở kiểu .ino không dùng Serial cùng lúc với USART sinh ở đây (hai bên tranh
+    nhau một phần cứng).
+
+> Đằng sau là thanh ghi nào?
+Đây là đoạn code công cụ sinh ra cho ví dụ này (trích từ file sinh ra; dòng
+dài được ngắt cho vừa trang):
+
+    /* USART0 */
+    static void usart_init(void)
+    {
+        /* USART0: 8N1, Rx On, Tx On, asynchronous normal */
+        /* Baud: 9600 (UBRR = 103, actual 9615, error +0.16%) */
+        UCSR0A = (0<<RXC0) | (0<<TXC0) | (0<<UDRE0) | (0<<FE0) | (0<<DOR0) | (0<<UPE0) |
+                 (0<<U2X0) | (0<<MPCM0);
+        UCSR0B = (1<<RXCIE0) | (0<<TXCIE0) | (0<<UDRIE0) | (1<<RXEN0) | (1<<TXEN0) | (0<<UCSZ02) |
+                 (0<<RXB80) | (0<<TXB80);
+        UCSR0C = (0<<UMSEL01) | (0<<UMSEL00) | (0<<UPM01) | (0<<UPM00) | (0<<USBS0) |
+                 (1<<UCSZ01) | (1<<UCSZ00) | (0<<UCPOL0);
+        UBRR0H = 0x00;
+        UBRR0L = 0x67;
+        fdev_setup_stream(&usart_stdout, usart_stream_putc, NULL, _FDEV_SETUP_WRITE);
+        stdout = &usart_stdout;
+    }
+    
+    /* USART Rx Complete */
+    ISR(USART_RX_vect)
+    {
+        char status = UCSR0A;
+        char data = UDR0;
+        if ((status & ((1<<FE0) | (1<<UPE0) | (1<<DOR0))) == 0)
+        {
+            rx_buffer[rx_wr_index++] = data;
+            if (rx_wr_index == RX_BUFFER_SIZE) rx_wr_index = 0;
+            if (++rx_counter == RX_BUFFER_SIZE)
+            {
+                rx_counter = 0;
+                rx_buffer_overflow = 1;
+            }
+        }
+        /* USER CODE BEGIN USART_RX_vect */
+    
+        /* USER CODE END USART_RX_vect */
+    }
+    
+    /* Send one byte (blocking) */
+    void usart_putc(char c)
+    {
+        while (!(UCSR0A & (1<<UDRE0)));
+        UDR0 = c;
+    }
+
+  - UBRR0 = 103 quyết định tốc độ baud. Công thức trong datasheet (chế độ
+    thường): UBRR = F_CPU / (16 × baud) − 1 = 16 000 000 / (16 × 9600) − 1 ≈
+    103. Baud thật = 16 000 000 / (16 × 104) = 9615, sai số +0,16 % (dưới
+    khoảng 2 % là truyền ổn). Công cụ tự tính và in sai số ngay trong chú
+    thích.
+  - UCSR0B: RXEN0 / TXEN0 bật bộ nhận / bộ phát (lúc này chân PD0 / PD1 do
+    USART điều khiển). RXCIE0 bật ngắt "nhận xong 1 byte".
+  - UCSR0C: UCSZ01:UCSZ00 = 11 → 8 bit dữ liệu; UPM01:UPM00 = 00 → không
+    parity; USBS0 = 0 → 1 stop bit. Tức là khung 8N1, giống
+    Serial.begin(9600).
+  - ISR(USART_RX_vect): mỗi khi nhận đủ một byte, phần cứng gọi hàm này. Hàm
+    đọc UDR0 và cất vào bộ đệm vòng rx_buffer. usart_available() chỉ trả về số
+    byte đang chờ trong bộ đệm. Serial của Arduino cũng làm đúng như vậy.
+  - usart_putc(): chờ cờ UDRE0 (thanh ghi dữ liệu đã trống) rồi ghi byte vào
+    UDR0. Phần cứng tự đẩy từng bit ra chân TX.
+
+6.4. Ví dụ 4: Đọc analog (analogRead)
+-------------------------------------
+
+> Code Arduino quen thuộc
+
+    void setup() {
+      Serial.begin(9600);
+    }
+    
+    void loop() {
+      int v = analogRead(A0);
+      Serial.println(v);
+      delay(200);
+    }
+
+> Bấm trên AVR CodeWizard
+  1. Click chân PC0 (A0, chân 23) → "ADC0 (ADC)". ADC được bật, tham chiếu
+     AVCC giống Arduino.
+  2. Bật Transmitter + printf ở trang USART0 như ví dụ Serial (không cần
+     Receiver).
+
+> Code bạn gõ vào các ô USER CODE
+
+    /* USER CODE BEGIN WHILE */
+    unsigned int v = read_adc(0);
+    printf("A0 = %u\r\n", v);
+    _delay_ms(200);
+    /* USER CODE END WHILE */
+
+> Giải thích
+  - read_adc(0) thay cho analogRead(A0); số trong ngoặc là số kênh: A0 = 0 …
+    A5 = 5.
+  - Kết quả 0 … 1023 như Arduino. Đổi ra mV: v * 5000UL / 1023.
+
+> Đằng sau là thanh ghi nào?
+Đây là đoạn code công cụ sinh ra cho ví dụ này (trích từ file sinh ra; dòng
+dài được ngắt cho vừa trang):
+
+    #define ADC_VREF_TYPE ((0<<REFS1) | (1<<REFS0) | (0<<ADLAR))
+    
+    /* ADC */
+    static void adc_init(void)
+    {
+        /* ADC clock: 125 kHz (fosc/128); Vref: AVCC (can tu o AREF); 10-bit */
+        /* Auto trigger: Off */
+        ADMUX = ADC_VREF_TYPE | (0 & 0x0F);
+        ADCSRA = (1<<ADEN) | (0<<ADSC) | (0<<ADATE) | (1<<ADIF) | (0<<ADIE) | (1<<ADPS2) |
+                 (1<<ADPS1) | (1<<ADPS0);
+        ADCSRB = (0<<ACME) | (0<<ADTS2) | (0<<ADTS1) | (0<<ADTS0);
+        /* Digital input buffers off on analog pins */
+        DIDR0 = (0<<ADC5D) | (0<<ADC4D) | (0<<ADC3D) | (0<<ADC2D) | (0<<ADC1D) | (1<<ADC0D);
+    }
+    
+    /* Read the conversion result (10-bit) of one channel */
+    unsigned int read_adc(unsigned char adc_input)
+    {
+        ADMUX = ADC_VREF_TYPE | (adc_input & 0x0F);
+        _delay_us(10);                  /* input settling */
+        ADCSRA |= (1<<ADSC);
+        while ((ADCSRA & (1<<ADIF)) == 0);
+        ADCSRA |= (1<<ADIF);
+        return ADCW;
+    }
+
+  - ADMUX: REFS1:REFS0 = 01 → điện áp tham chiếu là AVCC (5 V), giống Arduino.
+    4 bit thấp (MUX3:0) là số kênh, nên read_adc(0) chọn ADC0 = chân PC0 = A0.
+  - ADCSRA: ADEN = 1 bật bộ ADC. ADPS2:0 = 111 → chia clock cho 128: 16 MHz /
+    128 = 125 kHz. Datasheet yêu cầu 50–200 kHz để đạt đủ 10 bit; công cụ tự
+    chọn bộ chia phù hợp với F_CPU.
+  - read_adc(): ghi ADSC = 1 để bắt đầu đo, chờ cờ ADIF lên 1 (đo xong), xoá
+    ADIF bằng cách ghi 1 vào nó (quy tắc của AVR: cờ ngắt được xoá bằng cách
+    ghi 1), rồi đọc ADCW (ADCL và ADCH ghép lại thành 10 bit).
+  - DIDR0: tắt bộ đệm số trên chân ADC0, giảm nhiễu và dòng tiêu thụ khi chân
+    chỉ dùng cho analog.
+
+6.5. Ví dụ 5: Băm xung PWM (analogWrite)
+----------------------------------------
+
+> Code Arduino quen thuộc
+
+    void loop() {
+      for (int i = 0; i < 256; i++) {
+        analogWrite(11, i);
+        delay(5);
+      }
+    }
+
+> Bấm trên AVR CodeWizard
+  1. Click chân PB3 (D11, chân 17) → "OC2A (PWM Timer2)".
+  2. Công cụ tự đặt Timer2: clk/64, Fast PWM, ngõ ra OC2A không đảo → tần số
+     976 Hz. Chân PB3 tự thành output.
+  3. (Arduino Uno để chân 11 ở 490 Hz, chế độ PWM Phase Correct. Muốn giống
+     hệt thì ở trang Timer2 chọn Chế độ = "PWM Phase Correct (TOP=0xFF)".)
+
+> Code bạn gõ vào các ô USER CODE
+
+    /* USER CODE BEGIN WHILE */
+    for (int i = 0; i < 256; i++) {
+        OCR2A = i;
+        _delay_ms(5);
+    }
+    /* USER CODE END WHILE */
+
+> Giải thích
+  - OCR2A = i thay cho analogWrite(11, i): 255 = luôn bật, 128 ≈ 50 %. Riêng
+    OCR2A = 0 vẫn còn một xung rất hẹp (1 nhịp timer); analogWrite(…, 0) của
+    Arduino thì tắt hẳn chân.
+  - Các chân PWM khác: D6 = OCR0A, D5 = OCR0B, D9 = OCR1A, D10 = OCR1B, D3 =
+    OCR2B (bật ngõ ra tương ứng ở trang Timer).
+  - Ở kiểu .ino không dùng Timer0 cho PWM (D5, D6) vì Timer0 là của millis().
+
+> Đằng sau là thanh ghi nào?
+Đây là đoạn code công cụ sinh ra cho ví dụ này (trích từ file sinh ra; dòng
+dài được ngắt cho vừa trang):
+
+    /* Timer/Counter 2 */
+    static void timer2_init(void)
+    {
+        /* Clock: clk/64; Mode: Fast PWM (TOP=0xFF) */
+        /* Clock timer: 250 kHz  (tick 4 us) */
+        /* Fast PWM: 976.562 Hz, do phan giai 256 buoc */
+        ASSR = (0<<EXCLK) | (0<<AS2);
+        TCCR2A = (1<<COM2A1) | (0<<COM2A0) | (0<<COM2B1) | (0<<COM2B0) | (1<<WGM21) |
+                 (1<<WGM20);
+        TCNT2 = 0x00;
+        OCR2A = 0x00;
+        OCR2B = 0x00;
+        TCCR2B = (0<<WGM22) | (1<<CS22) | (0<<CS21) | (0<<CS20);
+        TIFR2 = (1<<OCF2B) | (1<<OCF2A) | (1<<TOV2);
+        TIMSK2 = (0<<OCIE2B) | (0<<OCIE2A) | (0<<TOIE2);
+    }
+
+  - TCCR2A: WGM21:WGM20 = 11 (và WGM22 = 0 ở TCCR2B) → chế độ Fast PWM: bộ đếm
+    TCNT2 đếm 0 → 255 rồi quay lại 0.
+  - COM2A1:COM2A0 = 10 → PWM không đảo: chân OC2A lên 1 khi bộ đếm về 0, xuống
+    0 khi bộ đếm bằng OCR2A. Vì vậy OCR2A càng lớn, xung càng rộng, LED càng
+    sáng.
+  - TCCR2B: CS22:CS20 = 100 → clk/64: bộ đếm tăng mỗi 4 µs, 256 bước = 1,024
+    ms → tần số 976,6 Hz. Công cụ in sẵn tần số này trong chú thích.
+  - TIMSK2 = 0: không cần ngắt, phần cứng tự tạo xung, CPU rảnh hoàn toàn.
+
+6.6. Ví dụ 6: Ngắt ngoài (attachInterrupt)
+------------------------------------------
+
+> Code Arduino quen thuộc
+
+    volatile int dem = 0;
+    
+    void nhan() {
+      dem++;
+      digitalWrite(13, !digitalRead(13));
+    }
+    
+    void setup() {
+      pinMode(13, OUTPUT);
+      pinMode(2, INPUT_PULLUP);
+      attachInterrupt(digitalPinToInterrupt(2), nhan, FALLING);
+    }
+    
+    void loop() {
+    }
+
+> Bấm trên AVR CodeWizard
+  1. PB5: Output = 0, label LED. PD2: Input pull-up, label NUT.
+  2. Click PD2 → "INT0". Ở trang "Ngắt ngoài / Pin change", "Kích hoạt khi" =
+     Cạnh xuống (FALLING).
+  3. Code sinh ra đã có hàm ISR(INT0_vect) với khối USER CODE INT0_vect: viết
+     thân hàm nhan() vào đó.
+
+> Code bạn gõ vào các ô USER CODE
+
+    /* USER CODE BEGIN Variables */
+    volatile int dem = 0;
+    /* USER CODE END Variables */
+
+    /* USER CODE BEGIN INT0_vect */
+    dem++;
+    LED_TOGGLE();
+    /* USER CODE END INT0_vect */
+
+> Giải thích
+  - attachInterrupt(…, FALLING) → bật INT0 + chọn Cạnh xuống trên giao diện;
+    hàm ngắt là ISR(INT0_vect).
+  - Biến dùng chung giữa ngắt và vòng lặp phải khai báo volatile (giống
+    Arduino).
+  - D3 là INT1. Chân khác dùng PCINT (ngắt đổi mức) ở trang Ports, cột PCINT.
+
+> Đằng sau là thanh ghi nào?
+Đây là đoạn code công cụ sinh ra cho ví dụ này (trích từ file sinh ra; dòng
+dài được ngắt cho vừa trang):
+
+    /* INT0: On, Falling edge; INT1: Off */
+    EICRA = (0<<ISC11) | (0<<ISC10) | (1<<ISC01) | (0<<ISC00);
+    EIMSK = (0<<INT1) | (1<<INT0);
+    EIFR = (1<<INTF1) | (1<<INTF0);
+    
+    /* External Interrupt 0 */
+    ISR(INT0_vect)
+    {
+        /* USER CODE BEGIN INT0_vect */
+        dem++;
+        LED_TOGGLE();
+    
+        /* USER CODE END INT0_vect */
+    }
+
+  - EICRA: ISC01:ISC00 = 10 → ngắt INT0 xảy ra ở cạnh xuống (FALLING). Các giá
+    trị khác: 00 = mức thấp, 01 = mọi thay đổi (CHANGE), 11 = cạnh lên
+    (RISING).
+  - EIMSK: bit INT0 = 1 cho phép ngắt INT0.
+  - EIFR: ghi 1 vào INTF0 để xoá cờ cũ (nếu có), tránh nhảy vào ngắt ngay khi
+    vừa bật.
+  - sei() bật bit I trong thanh ghi SREG, là "công tắc tổng" của mọi ngắt.
+  - ISR(INT0_vect): avr-gcc đặt địa chỉ hàm này vào ô INT0 của bảng vector
+    ngắt. Khi có cạnh xuống, CPU tự nhảy tới đây. attachInterrupt() của
+    Arduino làm cùng việc nhưng thêm một lần gọi hàm qua con trỏ.
+
+6.7. Ví dụ 7: Đếm thời gian 1 ms (millis)
+-----------------------------------------
+
+> Code Arduino quen thuộc
+
+    unsigned long truoc = 0;
+    
+    void loop() {
+      if (millis() - truoc >= 1000) {
+        truoc += 1000;
+        digitalWrite(13, !digitalRead(13));
+      }
+    }
+
+> Bấm trên AVR CodeWizard
+  1. PB5: Output = 0, label LED.
+  2. Trang Timer1: bấm "Tính theo chu kỳ ngắt…", nhập 1 (ms). Công cụ đặt
+     clk/64, CTC, OCR1A = 249 và bật ngắt Compare Match A.
+
+> Code bạn gõ vào các ô USER CODE
+
+    /* USER CODE BEGIN Variables */
+    volatile unsigned long tick_ms = 0;
+    /* USER CODE END Variables */
+
+    /* USER CODE BEGIN 0 */
+    unsigned long lay_ms(void)
+    {
+        unsigned long t;
+        cli();
+        t = tick_ms;
+        sei();
+        return t;
+    }
+    /* USER CODE END 0 */
+
+    /* USER CODE BEGIN TIMER1_COMPA_vect */
+    tick_ms++;
+    /* USER CODE END TIMER1_COMPA_vect */
+
+    /* USER CODE BEGIN WHILE */
+    static unsigned long truoc = 0;
+    if (lay_ms() - truoc >= 1000) {
+        truoc += 1000;
+        LED_TOGGLE();
+    }
+    /* USER CODE END WHILE */
+
+> Giải thích
+  - Ngắt Timer1 chạy mỗi 1 ms và tăng tick_ms; lay_ms() đóng vai trò millis().
+  - cli()/sei() khi đọc biến 4 byte để không bị ngắt chen vào giữa.
+  - Ở kiểu .ino đã có millis() sẵn; dùng cách này khi cần một nhịp riêng (ví
+    dụ 100 µs).
+
+> Đằng sau là thanh ghi nào?
+Đây là đoạn code công cụ sinh ra cho ví dụ này (trích từ file sinh ra; dòng
+dài được ngắt cho vừa trang):
+
+    /* Timer/Counter 1 */
+    static void timer1_init(void)
+    {
+        /* Clock: clk/64; Mode: CTC (TOP=OCR1A) */
+        /* Clock timer: 250 kHz  (tick 4 us) */
+        /* So khop moi 250 tick -> 1 ms  (1 kHz) */
+        TCCR1A = (0<<COM1A1) | (0<<COM1A0) | (0<<COM1B1) | (0<<COM1B0) | (0<<WGM11) |
+                 (0<<WGM10);
+        TCNT1H = 0x00;
+        TCNT1L = 0x00;
+        ICR1H = 0x00;
+        ICR1L = 0x00;
+        OCR1AH = 0x00;
+        OCR1AL = 0xF9;
+        OCR1BH = 0x00;
+        OCR1BL = 0x00;
+        TCCR1B = (0<<ICNC1) | (0<<ICES1) | (0<<WGM13) | (1<<WGM12) | (0<<CS12) | (1<<CS11) |
+                 (1<<CS10);
+        TIFR1 = (1<<ICF1) | (1<<OCF1B) | (1<<OCF1A) | (1<<TOV1);
+        TIMSK1 = (0<<ICIE1) | (0<<OCIE1B) | (1<<OCIE1A) | (0<<TOIE1);
+    }
+
+  - TCCR1B: WGM13:WGM10 = 0100 (bit WGM12 = 1) → chế độ CTC: bộ đếm đếm tới
+    OCR1A rồi tự về 0. CS12:CS10 = 011 → clk/64: 16 MHz / 64 = 250 kHz, mỗi
+    nhịp 4 µs.
+  - OCR1A = 249 (0x00F9): đếm 0, 1, …, 249 là 250 nhịp × 4 µs = 1 ms. Là 249
+    chứ không phải 250 vì bộ đếm bắt đầu từ 0. Nút "Tính theo chu kỳ ngắt…" tự
+    tính giá trị này.
+  - TIMSK1: OCIE1A = 1 → mỗi lần khớp, phần cứng gọi ISR(TIMER1_COMPA_vect).
+  - Thanh ghi 16 bit được ghi thành 2 nửa, byte cao (H) trước, byte thấp (L)
+    sau. Datasheet yêu cầu thứ tự này vì AVR dùng một thanh ghi tạm chung cho
+    các thanh ghi 16 bit.
+  - Trong lay_ms(), cli() / sei() cần thiết vì đọc biến 32 bit tốn 4 lệnh. Nếu
+    ngắt chen vào giữa thì đọc được nửa cũ nửa mới. millis() của Arduino cũng
+    tắt ngắt khi đọc.
+
+6.8. Ví dụ 8: I2C: quét địa chỉ (Wire)
+--------------------------------------
+
+> Code Arduino quen thuộc
+
+    #include <Wire.h>
+    
+    void setup() {
+      Serial.begin(9600);
+      Wire.begin();
+      for (byte a = 1; a < 127; a++) {
+        Wire.beginTransmission(a);
+        if (Wire.endTransmission() == 0) {
+          Serial.print("Thay: 0x");
+          Serial.println(a, HEX);
+        }
+      }
+    }
+
+> Bấm trên AVR CodeWizard
+  1. Click chân PC4 (A4) → "SDA (TWI/I2C)". Trang TWI: Vai trò = Master, tần
+     số 100 kHz.
+  2. Bật Transmitter + printf ở trang USART0.
+
+> Code bạn gõ vào các ô USER CODE
+
+    /* USER CODE BEGIN 2 */
+    for (unsigned char a = 1; a < 127; a++) {
+        if (i2c_start(a << 1))
+            printf("Thay: 0x%02X\r\n", a);
+        i2c_stop();
+    }
+    /* USER CODE END 2 */
+
+> Giải thích
+  - i2c_start(dia_chi << 1) bắt đầu và gửi địa chỉ ghi; trả về 1 nếu thiết bị
+    trả lời (ACK).
+  - Đọc: i2c_start((dia_chi << 1) | 1), rồi i2c_read(1) cho các byte giữa,
+    i2c_read(0) cho byte cuối, cuối cùng i2c_stop().
+  - Ghi: i2c_start(dia_chi << 1); i2c_write(byte); …; i2c_stop().
+
+> Đằng sau là thanh ghi nào?
+Đây là đoạn code công cụ sinh ra cho ví dụ này (trích từ file sinh ra; dòng
+dài được ngắt cho vừa trang):
+
+    /* TWI (I2C) master */
+    static void i2c_init(void)
+    {
+        /* TWI master, SCL = 100 kHz (TWBR = 72, prescaler = 1) */
+        TWSR = (0<<TWPS1) | (0<<TWPS0);
+        TWBR = 0x48;
+        TWCR = (0<<TWINT) | (0<<TWEA) | (0<<TWSTA) | (0<<TWSTO) | (0<<TWWC) | (1<<TWEN) |
+               (0<<TWIE);
+    }
+    
+    /* I2C start + address. addr_rw = (7-bit address << 1) | R/W. Returns 1 if ACKed */
+    unsigned char i2c_start(unsigned char addr_rw)
+    {
+        unsigned char st;
+        TWCR = (1<<TWINT) | (1<<TWSTA) | (1<<TWEN);
+        while (!(TWCR & (1<<TWINT)));
+        st = TWSR & 0xF8;
+        if (st != 0x08 && st != 0x10) return 0;
+        TWDR = addr_rw;
+        TWCR = (1<<TWINT) | (1<<TWEN);
+        while (!(TWCR & (1<<TWINT)));
+        st = TWSR & 0xF8;
+        return (st == 0x18 || st == 0x40);
+    }
+
+  - TWBR = 72, bộ chia trước (TWPS) = 1: SCL = F_CPU / (16 + 2 × TWBR ×
+    4^TWPS) = 16 000 000 / (16 + 144) = 100 kHz. Bạn chỉ nhập 100 kHz, công cụ
+    tự tìm TWBR và TWPS.
+  - TWCR là "bảng điều khiển" của I2C. Mỗi bước gửi lệnh bằng cách ghi TWINT =
+    1 (xoá cờ) cùng với TWSTA (tạo START), TWSTO (tạo STOP) hoặc TWEA (trả
+    ACK), rồi chờ TWINT lên 1 lại, nghĩa là phần cứng đã làm xong bước đó.
+  - TWSR & 0xF8 là mã trạng thái (bảng trong datasheet, chương 2-wire Serial
+    Interface): 0x08 = đã gửi START, 0x18 = địa chỉ + ghi được ACK, 0x40 = địa
+    chỉ + đọc được ACK, 0x28 = byte dữ liệu được ACK. i2c_start() trả về 1 khi
+    nhận được 0x18 hoặc 0x40.
+
+6.9. Ví dụ 9: ATtiny85: LED sáng theo biến trở
+----------------------------------------------
+
+> Code Arduino quen thuộc
+
+    void setup() {
+      pinMode(0, OUTPUT);
+    }
+    
+    void loop() {
+      if (analogRead(A1) > 512)
+        digitalWrite(0, HIGH);
+      else
+        digitalWrite(0, LOW);
+    }
+
+> Bấm trên AVR CodeWizard
+  1. Chọn Chip = ATtiny85. Nguồn clock mặc định RC nội 8 MHz.
+  2. PB0 (chân 5): Output = 0, label LED.
+  3. Click PB2 (chân 7) → "ADC1 (ADC)". Tham chiếu VCC.
+
+> Code bạn gõ vào các ô USER CODE
+
+    /* USER CODE BEGIN WHILE */
+    if (read_adc(1) > 512)
+        LED_HIGH();
+    else
+        LED_LOW();
+    /* USER CODE END WHILE */
+
+> Giải thích
+  - Trên ATtiny85: A1 = PB2, A2 = PB4, A3 = PB3; số kênh của read_adc() là số
+    sau chữ A.
+  - Nhớ ghi fuse một lần (nút Ghi fuse) để chip chạy đúng 8 MHz; chip mới chạy
+    1 MHz.
+
+> Đằng sau là thanh ghi nào?
+Đây là đoạn code công cụ sinh ra cho ví dụ này (trích từ file sinh ra; dòng
+dài được ngắt cho vừa trang):
+
+    DDRB = (0<<DDB5) | (0<<DDB4) | (0<<DDB3) | (0<<DDB2) | (0<<DDB1) | (1<<DDB0);
+    #define ADC_VREF_TYPE ((0<<REFS1) | (0<<REFS0) | (0<<ADLAR) | (0<<REFS2))
+    
+    /* ADC */
+    static void adc_init(void)
+    {
+        /* ADC clock: 125 kHz (fosc/64); Vref: VCC; 10-bit */
+        /* Auto trigger: Off */
+        ADMUX = ADC_VREF_TYPE | (1 & 0x0F);
+        ADCSRA = (1<<ADEN) | (0<<ADSC) | (0<<ADATE) | (1<<ADIF) | (0<<ADIE) | (1<<ADPS2) |
+                 (1<<ADPS1) | (0<<ADPS0);
+        ADCSRB = (0<<ACME) | (0<<ADTS2) | (0<<ADTS1) | (0<<ADTS0);
+        /* Digital input buffers off on analog pins */
+        DIDR0 = (0<<ADC0D) | (0<<ADC2D) | (0<<ADC3D) | (1<<ADC1D);
+    }
+
+  - ATtiny85 chỉ có port B (PB0…PB5) nên chỉ có DDRB / PORTB / PINB. Bit 0 của
+    DDRB = 1 → PB0 là output.
+  - ADMUX: REFS2:REFS0 = 000 → tham chiếu là VCC. MUX3:0 = 0001 → kênh ADC1 =
+    chân PB2.
+  - ADCSRA: ADPS2:0 = 110 → chia 64: 8 MHz / 64 = 125 kHz (nằm trong 50–200
+    kHz).
+  - Tên thanh ghi giống ATmega328P (ADMUX, ADCSRA) nhưng vị trí và ý nghĩa vài
+    bit khác nhau. Ví dụ ATtiny85 có thêm REFS2, và bảng kênh MUX cũng khác.
+    Viết tay rất dễ nhầm; công cụ sinh đúng theo từng chip.
+Tất cả các ví dụ trên đã được biên dịch thử ở cả hai kiểu AVR-GCC và Arduino
+(.ino) bằng lệnh python tools\guide_examples.py.
+
+==============================================================================
+7. MÀN HÌNH CHÍNH
+==============================================================================
+  [Hình 1 – Màn hình chính (ATmega328P, kiểu AVR-GCC) – xem bản Word]
+
+  * Thanh công cụ trên
+      Chức năng: Mới, Mở, Lưu, Lưu thành; chọn Chip (ATmega328P / ATtiny85) và
+      Gói chân.
+  * Thanh công cụ dưới
+      Chức năng: Build (F7), Nạp flash (F8), Ghi fuse, chọn Mạch nạp và Cổng,
+      Copy code.
+  * Cột trái
+      Chức năng: Danh sách trang cấu hình: Chip & Clock, Ports, Ngắt ngoài,
+      Timer, USART, SPI, TWI, ADC, Analog Comparator, Watchdog, Sleep/Power.
+  * Giữa
+      Chức năng: Form cấu hình của trang đang chọn.
+  * Phải trên
+      Chức năng: Hình chip. Màu chân: xanh lá = output, xanh dương = input,
+      xanh ngọc = pull-up, cam = ngoại vi, tím = analog, xám = hệ thống, đỏ =
+      xung đột.
+  * Phải dưới
+      Chức năng: Tab Code (ô File chọn file để xem), Fuse, Makefile / arduino-
+      cli, Cảnh báo, Output.
+  * Thanh trạng thái
+      Chức năng: F_CPU, giá trị fuse và số cảnh báo.
+
+Code được sinh lại ngay mỗi khi bạn đổi một ô cấu hình.
+
+==============================================================================
+8. CÁC BƯỚC TẠO MỘT PROJECT
+==============================================================================
+  1. Chọn Chip và Gói chân trên thanh công cụ.
+  2. Trang Chip & Clock / Fuse: đặt tên dự án, chọn Kiểu project và có tách
+     file hay không, chọn nguồn clock và các fuse.
+  3. Cấu hình chân: click vào chân trên hình chip, hoặc dùng trang Ports
+     (GPIO).
+  4. Bật các ngoại vi cần dùng ở các trang bên trái.
+  5. Xem tab Cảnh báo và sửa nếu có.
+  6. Bấm Lưu (Ctrl+S). Lần đầu sẽ hỏi Tên và Thư mục; project được tạo tại
+     <Thư mục>\<Tên>\<Tên>.avrw.
+  7. Viết code của bạn vào giữa các cặp USER CODE BEGIN / END trong file đã
+     sinh.
+  8. Build (F7), nạp flash (F8). Ghi fuse một lần khi đổi clock hoặc fuse.
+
+==============================================================================
+9. TRANG CHIP & CLOCK / FUSE
+==============================================================================
+
+9.1. Dự án
+----------
+  - Tên dự án: dùng cho tên thư mục và tên sketch .ino.
+  - Bỏ qua init của ngoại vi không dùng: bật thì code gọn hơn; tắt thì mọi
+    ngoại vi đều có hàm init ghi giá trị mặc định, giống CodeVision.
+
+9.2. Đầu ra code
+----------------
+  * Kiểu project
+      Ý nghĩa: AVR-GCC (main.c + Makefile) hoặc Arduino (.ino sketch).
+  * Tách mỗi ngoại vi ra file .c/.h riêng
+      Ý nghĩa: Bật để có timer.c/h, usart.c/h… Label chân nằm trong main.h
+      (AVR-GCC) hoặc board.h (Arduino).
+  * Board Arduino
+      Ý nghĩa: Chỉ hiện khi chọn Arduino: Uno, Nano, Nano (bootloader cũ), Pro
+      Mini 5 V / 3.3 V; ATtiny85 RC 1/8 MHz, PLL 16 MHz, thạch anh 8/16/20
+      MHz.
+  * Đặt clock theo board
+      Ý nghĩa: Chỉnh phần Nguồn clock cho khớp với board đã chọn.
+
+  [Hình 2 – Kiểu Arduino, bật tách file, đang xem usart.h – xem bản Word]
+
+9.3. Nguồn clock và fuse
+------------------------
+  - Nguồn clock: RC nội 8 MHz, RC 128 kHz, thạch anh ngoài, clock ngoài, PLL
+    (ATtiny85)… Công cụ tự tính CKSEL/SUT.
+  - CKDIV8: chia clock cho 8 (fuse). Bộ chia lúc chạy: ghi CLKPR trong code.
+  - Ô F_CPU hiển thị tần số thực và giá trị fuse Low/High/Ext.
+  - Fuse khác: BOD, EESAVE, WDTON, SPIEN, DWEN, RSTDISBL, boot size, BOOTRST,
+    SELFPRGEN.
+
+  !! CẢNH BÁO: bật RSTDISBL hoặc DWEN, hay tắt SPIEN, sẽ làm mất khả năng nạp
+     ISP. Muốn nạp lại phải dùng mạch nạp cao áp (HVPP/HVSP). Công cụ hỏi xác
+     nhận trước khi ghi các fuse này.
+
+==============================================================================
+10. CẤU HÌNH CHÂN
+==============================================================================
+
+10.1. Click trên hình chip
+--------------------------
+Click vào một chân để mở menu: Input, Input pull-up, Output 0/1, hoặc chức
+năng thay thế của chân đó (TXD, RXD, XCK, OC1A, ADC3, SDA, SCL, INT0,
+PCINTx…). Chọn chức năng thay thế sẽ bật ngoại vi tương ứng. Chân bị hai chức
+năng dùng chung sẽ tô đỏ.
+
+10.2. Trang Ports (GPIO)
+------------------------
+  [Hình 3 – Trang Ports (GPIO) – xem bản Word]
+
+Mỗi chân có Chế độ, Label và PCINT. Khi đặt Label (ví dụ LED), code sinh các
+macro:
+
+    LED_HIGH();   LED_LOW();   LED_TOGGLE();   LED_READ();
+    LED_PORT, LED_DDR, LED_PINREG, LED_BIT
+
+==============================================================================
+11. NGOẠI VI
+==============================================================================
+  * Ngắt ngoài / Pin change
+      Nội dung chính: INT0, INT1 (cạnh lên/xuống/mức thấp), PCINT theo từng
+      chân.
+      Hàm / biến sinh ra: ISR(INT0_vect), ISR(PCINTx_vect)
+  * Timer0 / Timer1 / Timer2
+      Nội dung chính: Prescaler, chế độ (Normal, CTC, Fast PWM, Phase-
+      correct), OCRxA/B, ngõ ra OCx, ngắt OVF/COMPA/COMPB, Input capture
+      (Timer1). Timer2 có chế độ async 32.768 kHz. Timer1 ATtiny85 dùng được
+      PLL 64 MHz.
+      Hàm / biến sinh ra: ISR(TIMERx_..._vect)
+  * USART0 (ATmega328P)
+      Nội dung chính: Chế độ: không đồng bộ, đồng bộ master, đồng bộ slave
+      (chân XCK = PD4), cực tính XCK, baud (báo sai số), U2X, khung dữ liệu,
+      ngắt RX/TX/UDRE, bộ đệm vòng RX, printf.
+      Hàm / biến sinh ra: usart_putc, usart_puts, usart_available, usart_getc,
+      printf
+  * SPI (ATmega328P)
+      Nội dung chính: Master/slave, mode 0–3, tốc độ SCK, thứ tự bit, ngắt.
+      Hàm / biến sinh ra: spi_transfer (khi không bật ngắt SPI)
+  * TWI (I2C) (ATmega328P)
+      Nội dung chính: Master: tần số SCL, pull-up. Slave: địa chỉ 7 bit,
+      general call, kích thước bộ đệm.
+      Hàm / biến sinh ra: Master: i2c_start, i2c_write, i2c_read(ack),
+      i2c_stop. Slave: twi_rx_buf, twi_rx_count, twi_rx_done, twi_tx_buf
+  * USI (ATtiny85)
+      Nội dung chính: SPI (DO=PB1, DI=PB0, USCK=PB2) hoặc I2C master.
+      Hàm / biến sinh ra: usi_spi_transfer; usi_i2c_start, usi_i2c_write,
+      usi_i2c_read, usi_i2c_stop, usi_i2c_probe
+  * ADC
+      Nội dung chính: Tham chiếu, prescaler, chọn kênh, căn trái 8 bit, nguồn
+      kích, ngắt.
+      Hàm / biến sinh ra: read_adc(ch)
+  * Analog Comparator
+      Nội dung chính: Ngõ vào, ngắt theo cạnh, kích Input capture.
+      Hàm / biến sinh ra: AC_OUTPUT()
+  * Watchdog
+      Nội dung chính: Tắt / ngắt / reset / ngắt + reset, thời gian timeout.
+      Hàm / biến sinh ra: ISR(WDT_vect); chế độ reset tự thêm lệnh wdr trong
+      vòng lặp
+  * Sleep / Power
+      Nội dung chính: Chế độ ngủ, tắt clock ngoại vi không dùng (PRR).
+      Hàm / biến sinh ra: enter_sleep()
+
+11.1. Tính timer theo chu kỳ ngắt
+---------------------------------
+  [Hình 4 – Trang Timer1 – xem bản Word]
+
+Bấm "Tính theo chu kỳ ngắt…", nhập chu kỳ mong muốn (ví dụ 1 ms hoặc 1 s).
+Công cụ chọn prescaler, chế độ CTC và giá trị OCR sao cho sai số nhỏ nhất.
+
+11.2. USART đồng bộ
+-------------------
+  - Master: XCK (PD4) là output, tần số XCK = F_CPU / (2·(UBRR+1)).
+  - Slave: XCK là input, clock lấy từ master; XCK không được vượt F_CPU/4.
+  - Ở chế độ đồng bộ U2X tự tắt.
+
+11.3. TWI slave
+---------------
+Ví dụ xử lý dữ liệu master gửi xuống, đặt trong vòng lặp chính:
+
+    if (twi_rx_done) {
+        twi_rx_done = 0;
+        /* twi_rx_buf[0 .. twi_rx_count-1] la du lieu vua nhan */
+        twi_tx_buf[0] = twi_rx_buf[0] + 1;   /* du lieu tra ve khi master doc */
+    }
+
+==============================================================================
+12. VIẾT CODE CỦA BẠN (USER CODE)
+==============================================================================
+Chỉ viết code vào giữa các cặp chú thích:
+
+    /* USER CODE BEGIN WHILE */
+        LED_TOGGLE();
+        _delay_ms(500);
+    /* USER CODE END WHILE */
+
+  - Mỗi lần Lưu, công cụ sinh lại file nhưng giữ nguyên code trong các khối
+    USER CODE.
+  - Code trong một hàm ngắt đi theo hàm ngắt đó, kể cả khi đổi kiểu đầu ra (ví
+    dụ từ main.c sang timer.c rồi sang .ino).
+  - Nếu bạn tắt một ngắt đang có code, code đó được giữ lại trong khối USER
+    CODE 4 dưới dạng #if 0 … #endif để không mất.
+  - File sinh cũ không còn dùng (ví dụ main.c sau khi chuyển sang .ino) được
+    chuyển vào thư mục _old/.
+  - Code viết ngoài các khối USER CODE sẽ bị ghi đè.
+  * Includes, Defines, Variables, Prototypes
+      Vị trí: Đầu file
+  * 0
+      Vị trí: Trước main() / setup(): hàm của bạn
+  * 1
+      Vị trí: Đầu main() / setup(), trước khi khởi tạo
+  * 2
+      Vị trí: Sau khi khởi tạo và sei()
+  * WHILE
+      Vị trí: Trong while(1) hoặc loop()
+  * Tên vector (ví dụ TIMER1_COMPA_vect)
+      Vị trí: Trong hàm ngắt tương ứng
+  * 4
+      Vị trí: Cuối file
+
+==============================================================================
+13. BUILD, NẠP CHIP, GHI FUSE
+==============================================================================
+
+13.1. Kiểu AVR-GCC
+------------------
+  - Build (F7): lưu project rồi chạy avr-gcc, tạo build\main.hex. Kết quả ở
+    tab Output.
+  - Nạp flash (F8): build rồi gọi avrdude với Mạch nạp và Cổng đã chọn.
+  - Có thể build ngoài công cụ bằng lệnh make trong thư mục project, hoặc thêm
+    các file .c vào Microchip Studio.
+
+13.2. Kiểu Arduino
+------------------
+  - Build (F7): arduino-cli compile với board đã chọn.
+  - Nạp (F8): Mạch nạp = "Arduino bootloader" thì nạp qua cổng COM (bắt buộc
+    nhập Cổng, ví dụ COM3). Chọn USBasp, Arduino as ISP… thì nạp qua mạch nạp
+    (ATtiny85 luôn dùng cách này).
+  - Thư mục project chính là thư mục sketch, mở được bằng Arduino IDE.
+
+13.3. Mạch nạp hỗ trợ
+---------------------
+USBasp, Arduino bootloader (Uno/Nano), Arduino as ISP (stk500v1, 19200),
+AVRISP, STK500v2 / AVRISP mkII clone, USBtinyISP, Atmel-ICE (ISP), PICkit 4
+(ISP).
+
+13.4. Ghi fuse
+--------------
+Bấm Ghi fuse. Công cụ hiện giá trị Low/High/Ext và F_CPU sau khi ghi, hỏi xác
+nhận rồi mới chạy avrdude. Lệnh avrdude cũng có sẵn ở tab Fuse để chạy tay.
+
+  !! Chip ATtiny85/ATmega328P mới xuất xưởng chạy RC 8 MHz chia 8 = 1 MHz. Nếu
+     bạn chọn thạch anh ngoài, chỉ ghi fuse khi thạch anh đã được gắn, nếu
+     không chip sẽ không chạy cho tới khi có clock.
+
+==============================================================================
+14. DÙNG VỚI ARDUINO – LƯU Ý
+==============================================================================
+  [Hình 5 – Tab Cảnh báo khi dùng kiểu Arduino – xem bản Word]
+
+  - Timer0 phục vụ millis() và delay(). Không bật ngắt tràn Timer0: sketch sẽ
+    lỗi biên dịch vì trùng ISR với core.
+  - Không dùng Serial cùng lúc với USART do công cụ sinh; không dùng Wire cùng
+    lúc với TWI.
+  - Không dùng bộ chia CLKPR lúc chạy: millis(), delay() và Serial sẽ sai.
+  - Cấu hình lại Timer1/Timer2 làm analogWrite() trên các chân đó không đúng.
+  - Clock trong công cụ phải khớp với board; nếu lệch, khi biên dịch có dòng
+    #warning. Dùng nút "Đặt clock theo board".
+
+==============================================================================
+15. FILE PROJECT
+==============================================================================
+  * <Tên>.avrw
+      Mô tả: Cấu hình (JSON). Mở lại bằng nút Mở.
+  * main.c, Makefile
+      Mô tả: Kiểu AVR-GCC.
+  * <Tên>.ino
+      Mô tả: Kiểu Arduino.
+  * main.h / board.h
+      Mô tả: Khi tách file: label chân và include chung.
+  * timer.c/h, usart.c/h, …
+      Mô tả: Khi tách file: mỗi ngoại vi một cặp.
+  * build\
+      Mô tả: File .elf / .hex sau khi build.
+  * _old\
+      Mô tả: File sinh cũ không còn dùng.
+
+==============================================================================
+16. XỬ LÝ SỰ CỐ
+==============================================================================
+  * "Không tìm thấy avr-gcc / avrdude"
+      Cách xử lý: Cài Arduino IDE hoặc Microchip Studio, hoặc thêm thư mục bin
+      vào PATH.
+  * "Không tìm thấy arduino-cli"
+      Cách xử lý: Cài Arduino CLI hoặc Arduino IDE 2.
+  * avrdude báo "cannot set sck period" / "target doesn't answer"
+      Cách xử lý: Kiểm tra dây ISP, nguồn cho chip, và chip có clock (fuse
+      thạch anh nhưng không gắn thạch anh).
+  * Chân hiện màu đỏ
+      Cách xử lý: Hai chức năng dùng chung một chân; xem tab Cảnh báo để biết
+      chân nào.
+  * Build Arduino lỗi "multiple definition of __vector_16"
+      Cách xử lý: Tắt ngắt tràn Timer0 (core Arduino đã dùng).
+  * Code mất sau khi lưu
+      Cách xử lý: Chỉ code trong khối USER CODE được giữ. Xem khối USER CODE 4
+      (#if 0) và thư mục _old\.
+
+==============================================================================
+17. KIỂM THỬ
+==============================================================================
+Chạy python tests\regress.py 150 12: sinh 150 cấu hình ngẫu nhiên mỗi chip,
+biên dịch kiểu 1 file và tách file bằng avr-gcc -Wall -Wextra -Werror; thêm 12
+cấu hình mỗi chip xuất .ino biên dịch bằng arduino-cli.
+
+Chạy python tools\guide_examples.py: biên dịch toàn bộ ví dụ trong hướng dẫn
+này (kiểu AVR-GCC và Arduino). Sinh lại tài liệu: python tools\make_guide.py.
+

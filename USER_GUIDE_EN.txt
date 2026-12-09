@@ -1,0 +1,1657 @@
+﻿                          AVR CodeWizard User Guide                           
+     Code generator for the ATmega328P and ATtiny85 – AVR-GCC and Arduino     
+
+==============================================================================
+1. INTRODUCTION
+==============================================================================
+AVR CodeWizard is a code generator for the ATmega328P and ATtiny85, in the
+spirit of CodeVisionAVR CodeWizard and STM32CubeMX: you choose pins, clock and
+peripherals in a window, and the tool writes C code that sets the registers
+directly, calculates the fuses, and builds and programs the chip.
+
+The tool has two project types and one option to split the files:
+
+  - AVR-GCC: main.c + Makefile, for Microchip Studio or plain avr-gcc.
+  - Arduino: a sketch <Name>.ino, the initialisation is in setup() and your
+    main code goes in loop().
+  - Split files: one .c/.h pair per peripheral (timer.c, usart.c, i2c.c,
+    adc.c…). It works with both project types.
+
+  * Tip : Suggested reading order: section 2 (what the tool does for you),
+    section 4 (comparison with Arduino), section 5 (the registers behind it)
+    and section 6 (9 step-by-step examples: Blink, push button, Serial,
+    analogRead, PWM, external interrupt, millis, I2C, ATtiny85). The later
+    sections are for reference.
+
+==============================================================================
+2. WHAT DOES THIS TOOL DO FOR YOU?
+==============================================================================
+There are three ways to program an AVR:
+
+  - Arduino: fast and easy, but everything is hidden inside libraries. You
+    call digitalWrite() without knowing what the chip really does.
+  - Writing by hand from the datasheet: you learn the most, but you must look
+    up hundreds of pages and calculate every number yourself. One wrong bit
+    and the program misbehaves in a way that is very hard to find.
+  - AVR CodeWizard: you choose options in a window like in Arduino, and the
+    tool writes register code just like you would by hand from the datasheet,
+    with a comment for every bit. It is fast, and you still see the hardware.
+  * See the registers
+      Arduino: No, hidden in the core
+      Writing by hand from the datasheet: Yes, but you look up every bit
+      yourself
+      AVR CodeWizard: Yes: every option becomes a commented register line
+  * Calculate UBRR, OCR, prescalers, TWBR
+      Arduino: Automatic but invisible
+      Writing by hand from the datasheet: Calculated by hand, easy to get
+      wrong
+      AVR CodeWizard: Automatic, with the result and the error shown
+  * Fuse (clock, BOD…)
+      Arduino: Set by the IDE for the board
+      Writing by hand from the datasheet: Calculated bit by bit, easy to lock
+      the chip
+      AVR CodeWizard: Calculated from your choices, with warnings about
+      dangerous fuses
+  * Two functions on the same pin
+      Arduino: Not reported
+      Writing by hand from the datasheet: Not reported
+      AVR CodeWizard: Pin turns red + a warning
+  * Size and speed
+      Arduino: Larger, slower
+      Writing by hand from the datasheet: Small, fastest
+      AVR CodeWizard: Small, as fast as hand-written
+  * Changing the configuration later
+      Arduino: Edit the code
+      Writing by hand from the datasheet: Edit many places, easy to miss one
+      AVR CodeWizard: Change it in the window, your own code is kept
+
+2.1. Specific advantages
+------------------------
+  1. Learn registers by looking: change one box in the window and the Code
+     panel on the right changes at once. For example, change the Timer1 clock
+     from clk/64 to clk/256: you see the three bits CS12:CS11:CS10 change from
+     011 to 100, and the comment change from "tick 4 us" to "tick 16 us". You
+     do not need to read the whole datasheet before you start.
+  2. No hand calculation: the baud rate (UBRR) with its error, timer values
+     for a wanted period, PWM frequency, I2C frequency (TWBR), the ADC
+     prescaler that keeps the clock within 50–200 kHz, and all three fuse
+     bytes. These are the places where students make the most mistakes.
+  3. Errors are reported before you program: a pin used by two functions turns
+     red. The Warnings tab lists cases such as a baud error that is too large,
+     fuses that lock you out of programming, or a clash with the Arduino core.
+  4. Small and fast code, like hand-written code. Measured with avr-gcc on
+     this machine: the Blink program of example 1 takes 214 bytes of flash,
+     while the Arduino IDE Blink (Uno board) takes 924 bytes. LED_HIGH()
+     compiles to 1 machine instruction (2 cycles); digitalWrite() is a
+     function of 66 instructions and takes about 50 cycles per call.
+  5. Code that reads like documentation: every init function has a comment
+     that states the configuration ("8N1, Baud 9600, error +0.16%", "Fast PWM:
+     976.562 Hz"…). Every register is written with all 8 bits, using the exact
+     names from the datasheet.
+  6. Your code is not lost when you change the configuration: the code you
+     write inside the USER CODE blocks is kept every time the files are
+     regenerated.
+  7. One configuration, two outputs: export an .ino sketch to keep using
+     Arduino libraries, or plain C main.c for learning and for products. You
+     can move step by step from Arduino to register programming without
+     rewriting anything.
+  8. Everything in one place: choose pins, generate code, build, program the
+     flash, write the fuses; no need to type avrdude commands.
+
+2.2. How to learn registers with this tool
+------------------------------------------
+A suggested path for students:
+
+  1. Do the examples in section 6 with the Arduino (.ino) project type to see
+     the program work like the Arduino you know.
+  2. Switch Project type to AVR-GCC, open main.c, and read the *_init()
+     functions and the comments above them.
+  3. Change one option at a time in the window and watch which line in the
+     Code panel changes.
+  4. When you meet an unknown bit name (CS12, UCSZ01, REFS0…), open the
+     datasheet and search (Ctrl+F) for exactly that name to read its table.
+  5. Check yourself: calculate one number by hand and compare it with the tool
+     (see the exercise below).
+
+> Exercise: baud rate 115200 at 16 MHz
+Calculate UBRR = 16 000 000 / (16 × 115200) − 1 ≈ 7.68. The tool rounds 16 000
+000 / (16 × 115200) = 8.68 to 9, so UBRR = 8 and the real baud rate = 16 000
+000 / (16 × 9) = 111 111, an error of −3.5 %. This error is too large and
+characters are easily received wrongly, and the tool reports it in the
+Warnings tab.
+
+Tick "Double speed (U2X)" and the formula uses 8 instead of 16: UBRR = 16,
+real baud rate = 117 647, error +2.1 %, which is acceptable. This is exactly
+why the Arduino Serial always tries to turn on U2X first (see
+HardwareSerial.cpp in the Arduino core). You can see it with a single tick.
+
+==============================================================================
+3. INSTALLATION AND RUNNING
+==============================================================================
+
+3.1. Running the tool
+---------------------
+  - The exe: AVR_CodeWizard\dist\AVRCodeWizard\AVRCodeWizard.exe (Python is
+    not needed).
+  - From source: double-click run_app.bat (needs Python and PySide6).
+
+3.2. Compiler and programmer: installing the Arduino IDE is enough
+------------------------------------------------------------------
+The tool needs avr-gcc (compiler) and avrdude (programmer). The simplest way
+is to install the Arduino IDE. The tool finds these programs itself, you do
+not need to edit PATH.
+
+  * Arduino IDE 1.8.x
+      What else you need: Nothing: avr-gcc and avrdude are already in the
+      installation folder.
+  * Arduino IDE 2.x
+      What else you need: Open the IDE once and install "Arduino AVR Boards"
+      from the Boards Manager (the IDE usually offers it the first time you
+      start it). IDE 2.x contains arduino-cli, so the .ino project type can
+      build and upload too.
+  * Arduino CLI
+      What else you need: Run: arduino-cli core install arduino:avr
+  * Microchip Studio
+      What else you need: It only has avr-gcc and NO avrdude: you can build
+      but not program. Install the Arduino IDE as well.
+
+You only need the ATtiny board package when you write an .ino sketch for the
+ATtiny85. In the Arduino IDE: File → Preferences → Additional boards manager
+URLs, paste the address below, then install "attiny" from the Boards Manager.
+With Arduino CLI:
+
+    arduino-cli core install attiny:avr --additional-urls https://raw.githubusercontent.com/damellis/attiny/ide-1.6.x-boards-manager/package_damellis_attiny_index.json
+
+The AVR-GCC project type (main.c) does not need this package for the ATtiny85.
+
+==============================================================================
+4. QUICK START FOR ARDUINO USERS
+==============================================================================
+If you have written Arduino code, you already know most of it. There are only
+three main differences:
+
+  1. pinMode(), Serial.begin(), timer setup… are no longer typed by hand but
+     chosen in the window. The tool generates the init functions (gpio_init(),
+     usart_init()…) and calls them for you.
+  2. Pins are named after the chip (PB5, PD2, PC0…) and not by the numbers
+     D13, D2, A0. The table in the next section shows which is which. When you
+     give a pin a label, use that name.
+  3. Your code goes into ready-made boxes between the lines /* USER CODE BEGIN
+     … */ and /* USER CODE END … */. The WHILE box is the equivalent of
+     loop(), and box 2 is the equivalent of the end of setup().
+
+4.1. Which chip pin matches which Arduino pin
+---------------------------------------------
+Arduino Uno, Nano and Pro Mini all use the ATmega328P with the numbering below
+(pin numbers are those of the DIP-28 package):
+
+  * D0 / D1
+      Chip pin: PD0 / PD1 (pins 2, 3)
+      Common functions: Serial RX / TX (USART)
+  * D2 / D3
+      Chip pin: PD2 / PD3 (pins 4, 5)
+      Common functions: External interrupts INT0 / INT1; D3 has PWM (OC2B)
+  * D4
+      Chip pin: PD4 (pin 6)
+      Common functions: XCK (synchronous USART)
+  * D5 / D6
+      Chip pin: PD5 / PD6 (pins 11, 12)
+      Common functions: PWM Timer0 (OC0B / OC0A)
+  * D7
+      Chip pin: PD7 (pin 13)
+      Common functions: Analog comparator AIN1
+  * D8
+      Chip pin: PB0 (pin 14)
+      Common functions: Input capture ICP1, CLKO
+  * D9 / D10
+      Chip pin: PB1 / PB2 (pins 15, 16)
+      Common functions: Timer1 PWM (OC1A / OC1B); D10 = SPI SS
+  * D11 / D12 / D13
+      Chip pin: PB3 / PB4 / PB5 (pins 17, 18, 19)
+      Common functions: SPI MOSI / MISO / SCK; D11 has PWM (OC2A); D13 has the
+      on-board LED
+  * A0 … A3
+      Chip pin: PC0 … PC3 (pins 23 … 26)
+      Common functions: ADC channels 0 … 3
+  * A4 / A5
+      Chip pin: PC4 / PC5 (pins 27, 28)
+      Common functions: ADC 4 / 5; I2C SDA / SCL
+  * RESET
+      Chip pin: PC6 (pin 1)
+      Common functions: Reset pin
+
+ATtiny85 (attiny core of the Arduino IDE):
+
+  * D0
+      Chip pin: PB0 (pin 5)
+      Common functions: PWM (OC0A), SDA / DI
+  * D1
+      Chip pin: PB1 (pin 6)
+      Common functions: PWM (OC0B / OC1A), DO
+  * D2 / A1
+      Chip pin: PB2 (pin 7)
+      Common functions: ADC1, SCL / USCK, INT0 interrupt
+  * D3 / A3
+      Chip pin: PB3 (pin 2)
+      Common functions: ADC3, XTAL1
+  * D4 / A2
+      Chip pin: PB4 (pin 3)
+      Common functions: ADC2, PWM (OC1B), XTAL2
+  * D5 / A0
+      Chip pin: PB5 (pin 1)
+      Common functions: RESET (can only be used as I/O if RSTDISBL is set –
+      you lose ISP!)
+
+4.2. Arduino commands and what to do instead
+--------------------------------------------
+The middle column is what you do in the window (only once); the right column
+is the command you type in your code.
+
+  * pinMode(13, OUTPUT)
+      In the window: Click pin PB5 → GPIO Output = 0, Set label… LED
+      Trong code: (nothing to type)
+  * pinMode(2, INPUT_PULLUP)
+      In the window: Click PD2 → GPIO Input pull-up, label BUTTON
+      Trong code: (nothing to type)
+  * digitalWrite(13, HIGH / LOW)
+      Trong code: LED_HIGH();  LED_LOW();
+  * digitalWrite(13, !digitalRead(13))
+      Trong code: LED_TOGGLE();
+  * digitalRead(2)
+      Trong code: BUTTON_READ()  (returns 0 or 1)
+  * delay(500)
+      Trong code: _delay_ms(500);  (in the .ino type delay(500) still works)
+  * delayMicroseconds(10)
+      Trong code: _delay_us(10);
+  * Serial.begin(9600)
+      In the window: Trang USART0: Receiver, Transmitter, Baud = 9600, tick
+      printf
+      Trong code: (nothing to type)
+  * Serial.print("abc")
+      Trong code: printf("abc");  or  usart_puts("abc");
+  * Serial.println(x)
+      Trong code: printf("%d\r\n", x);
+  * Serial.available()
+      In the window: Tick "RX interrupt + ring buffer"
+      Trong code: usart_available()
+  * Serial.read()
+      Trong code: usart_getc()
+  * analogRead(A0)
+      In the window: Click PC0 → ADC0 (ADC)
+      Trong code: read_adc(0)
+  * analogWrite(11, 128)
+      In the window: Click PB3 → OC2A (PWM Timer2)
+      Trong code: OCR2A = 128;
+  * attachInterrupt(0, ham, FALLING)
+      In the window: Click PD2 → INT0, Trigger on = Falling edge
+      Trong code: write the function body in the USER CODE box INT0_vect
+  * millis()
+      In the window: Timer1 → Calculate from interrupt period… = 1 ms
+      Trong code: count it yourself in the TIMER1_COMPA_vect box (example 7)
+  * Wire.begin()
+      In the window: Click PC4 → SDA (TWI/I2C), Master
+      Trong code: (nothing to type)
+  * Wire.beginTransmission(a) / write / endTransmission()
+      Trong code: i2c_start(a << 1); i2c_write(x); i2c_stop();
+  * Wire.requestFrom(a, n) / read()
+      Trong code: i2c_start((a << 1) | 1); i2c_read(1) … i2c_read(0);
+      i2c_stop();
+  * SPI.begin() / SPI.transfer(x)
+      In the window: SPI page: Enable SPI, Master, mode, speed
+      Trong code: spi_transfer(x)
+  * noInterrupts() / interrupts()
+      Trong code: cli(); / sei();
+
+  * Tip : The label you set is written in CAPITALS in the code: label "led"
+    gives LED_HIGH(). A label must be a valid C name (letters, digits,
+    underscore, no accents, not starting with a digit).
+
+4.3. Where are setup() and loop()
+---------------------------------
+The AVR-GCC project type generates a main() function. It does exactly what
+Arduino does behind the scenes: call setup() once, then call loop() forever.
+You only write inside the USER CODE boxes:
+
+    /* USER CODE BEGIN Variables */
+    volatile int count = 0;         <- global variable (like the top of an Arduino sketch)
+    /* USER CODE END Variables */
+    
+    ISR(TIMER1_COMPA_vect)          <- interrupt handler (like the function in attachInterrupt)
+    {
+        /* USER CODE BEGIN TIMER1_COMPA_vect */
+        count++;
+        /* USER CODE END TIMER1_COMPA_vect */
+    }
+    
+    /* USER CODE BEGIN 0 */
+    void my_function(void) { ... }  <- functions you write yourself
+    /* USER CODE END 0 */
+    
+    int main(void)
+    {
+        gpio_init();                <- = pinMode(...)      : generated
+        usart_init();               <- = Serial.begin(...) : generated
+        sei();                      <- global interrupt enable
+    
+        /* USER CODE BEGIN 2 */
+        printf("Started\r\n");      <- the rest of setup()
+        /* USER CODE END 2 */
+    
+        while (1)
+        {
+            /* USER CODE BEGIN WHILE */
+            LED_TOGGLE();           <- the body of loop()
+            _delay_ms(500);
+            /* USER CODE END WHILE */
+        }
+    }
+
+  * Includes
+      Equivalent in Arduino: The #include lines at the top of the sketch
+  * Variables
+      Equivalent in Arduino: Global variables at the top of the sketch
+  * 0
+      Equivalent in Arduino: The functions you write yourself
+  * 1
+      Equivalent in Arduino: The start of setup(), before the peripherals are
+      initialised (rarely used)
+  * 2
+      Equivalent in Arduino: The rest of setup()
+  * WHILE
+      Equivalent in Arduino: loop()
+  * <vector name>_vect
+      Equivalent in Arduino: Interrupt handler (attachInterrupt, ISR)
+  * 4
+      Equivalent in Arduino: End of the file: helper functions, old code that
+      was kept
+
+With the Arduino (.ino) project type setup() and loop() stay as they are: the
+init functions are called at the start of setup(), box 2 comes right after
+them, and the WHILE box is inside loop().
+
+  !! Write only inside the USER CODE boxes. Everything outside them is
+     overwritten the next time you press Save (for example after changing the
+     configuration). To change pinMode, the Serial speed… change it in the
+     window and then Save.
+
+4.4. Should you choose AVR-GCC or Arduino (.ino)?
+-------------------------------------------------
+  * Open with
+      AVR-GCC (main.c): Microchip Studio, VS Code + make, or press Build in
+      the tool
+      Arduino (.ino): Arduino IDE, or press Build in the tool
+  * Arduino libraries (Servo, LiquidCrystal…)
+      AVR-GCC (main.c): No
+      Arduino (.ino): Yes
+  * delay(), millis(), Serial
+      AVR-GCC (main.c): Not available, use _delay_ms, timers, printf
+      Arduino (.ino): Built in
+  * Timer0
+      AVR-GCC (main.c): Free to use
+      Arduino (.ino): Already used by millis(), better not to change it
+  * Code size
+      AVR-GCC (main.c): Smallest
+      Arduino (.ino): Larger (the Arduino core is added)
+  * Programming
+      AVR-GCC (main.c): USBasp, Arduino as ISP… (no bootloader needed)
+      Arduino (.ino): Through the COM port (bootloader) or a programmer
+
+Advice: if you are new from Arduino and still need Arduino libraries, choose
+.ino; if you want compact, fast code and a clear view of the registers, choose
+AVR-GCC. You can switch at any time: the code inside the USER CODE boxes moves
+along with you.
+
+==============================================================================
+5. THE REGISTERS BEHIND IT: READING THE GENERATED CODE
+==============================================================================
+Functions like LED_HIGH(), read_adc() and i2c_start() are only a convenient
+shell. Inside, everything is reading and writing registers. When you
+understand the registers you understand what the chip really does, and you can
+read any other AVR code.
+
+5.1. What is a register?
+------------------------
+A register is a special 8-bit memory cell wired directly to the hardware.
+Picture it as a row of 8 switches, numbered from bit 7 (left) to bit 0
+(right). Flipping a switch up (1) or down (0) turns a real function on or off:
+a pin becomes an output, a timer runs, an interrupt is allowed…
+
+    bit:     7   6   5   4   3   2   1   0
+    DDRB = [ 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 ]  = 0b00100000 = 0x20 = 32
+                     ^
+                     bit 5 = 1  ->  pin PB5 is an output
+
+Every bit has its own name in the datasheet (DDB5, CS12, TXEN0…). The name is
+already defined in <avr/io.h> as the bit number, for example DDB5 = 5, so you
+can write (1<<DDB5).
+
+5.2. Four bit operations to remember
+------------------------------------
+  * Make a mask for bit n
+      Write: (1<<n)
+      Example (bit 5 of PORTB): (1<<5) = 0b00100000
+  * Set bit n, keep the others
+      Write: REG |= (1<<n);
+      Example (bit 5 of PORTB): PORTB |= (1<<5);   // LED_HIGH()
+  * Clear bit n, keep the others
+      Write: REG &= ~(1<<n);
+      Example (bit 5 of PORTB): PORTB &= ~(1<<5);  // LED_LOW()
+  * Toggle bit n
+      Write: REG ^= (1<<n);
+      Example (bit 5 of PORTB): PORTB ^= (1<<5);
+  * Read bit n (0 or 1)
+      Write: (REG >> n) & 1
+      Example (bit 5 of PORTB): (PINB >> 5) & 1    // LED_READ()
+
+Example: PORTB is 0b00000001. After PORTB |= (1<<5) it becomes 0b00100001: bit
+5 is set and bit 0 is kept. If you write PORTB = (1<<5) instead, bit 0 is
+erased. This is a common student mistake.
+
+5.3. GPIO: ba thanh ghi DDRx, PORTx, PINx
+-----------------------------------------
+Each port (B, C, D) has three registers, and every bit belongs to one pin:
+
+  - DDRx (Data Direction): 1 = output, 0 = input.
+  - PORTx: for an output it is the output level (1 = 5 V, 0 = 0 V); for an
+    input, 1 = turn on the pull-up resistor.
+  - PINx: reads the real voltage level on the pin. Writing 1 to PINx toggles
+    the matching PORTx bit (this is how LED_TOGGLE() works).
+  * 0
+      PORTxn: 0
+      The pin becomes: Input, floating (Hi-Z)
+      Arduino: pinMode(n, INPUT)
+  * 0
+      PORTxn: 1
+      The pin becomes: Input with pull-up
+      Arduino: pinMode(n, INPUT_PULLUP)
+  * 1
+      PORTxn: 0
+      The pin becomes: Output level 0 (0 V)
+      Arduino: pinMode(n, OUTPUT); digitalWrite(n, LOW)
+  * 1
+      PORTxn: 1
+      The pin becomes: Output level 1 (5 V)
+      Arduino: pinMode(n, OUTPUT); digitalWrite(n, HIGH)
+
+These four lines are exactly the four choices "GPIO Input / Input pull-up /
+Output = 0 / Output = 1" when you click on a pin.
+
+5.4. Reading one register line generated by the tool
+----------------------------------------------------
+
+    /* Port B: Bit7=In(XTAL2) Bit6=In(XTAL1) Bit5=Out(LED) Bit4=In ... Bit0=In */
+    DDRB = (0<<DDB7) | (0<<DDB6) | (1<<DDB5) | (0<<DDB4) | (0<<DDB3) | (0<<DDB2) |
+           (0<<DDB1) | (0<<DDB0);
+
+  - The comment above tells you what each pin does, including the label you
+    set (LED).
+  - The tool writes all 8 bits, even the zeros, so the line reads like a
+    table: you see at once which bit is set. To change something, just turn a
+    0 into a 1.
+  - Writing it this long does not make the program slower or bigger. The
+    compiler computes the whole expression into one constant. Disassembling
+    the .elf shows exactly 2 instructions: ldi r24, 0x20 then out 0x04, r24
+    (0x04 is the address of DDRB).
+
+5.5. Which register belongs to which option in the window
+---------------------------------------------------------
+A lookup table for the ATmega328P (the ATtiny85 is similar, some names differ
+slightly). Open the datasheet and search for the exact register name to read
+the details.
+
+  * Ports: pin mode
+      Thanh ghi: DDRx, PORTx
+      Bit: DDxn, PORTxn
+  * External interrupt: Trigger on
+      Thanh ghi: EICRA
+      Bit: ISC01:ISC00, ISC11:ISC10
+  * External interrupt: Enable INT0/INT1
+      Thanh ghi: EIMSK
+      Bit: INT0, INT1
+  * Pin change (PCINT)
+      Thanh ghi: PCMSK0/1/2, PCICR
+      Bit: PCINTn, PCIE0/1/2
+  * Timer: Clock (prescaler)
+      Thanh ghi: TCCRnB
+      Bit: CSn2:CSn0
+  * Timer: Mode (Normal, CTC, PWM)
+      Thanh ghi: TCCRnA, TCCRnB
+      Bit: WGMn3:WGMn0
+  * Timer: Output OCnA / OCnB
+      Thanh ghi: TCCRnA
+      Bit: COMnA1:0, COMnB1:0
+  * Timer: Values
+      Thanh ghi: TCNTn, OCRnA, OCRnB, ICR1
+      Bit: (whole register)
+  * Timer: Interrupts
+      Thanh ghi: TIMSKn
+      Bit: TOIEn, OCIEnA, OCIEnB, ICIE1
+  * USART: Receiver / Transmitter
+      Thanh ghi: UCSR0B
+      Bit: RXEN0, TXEN0
+  * USART: Baud, Double speed
+      Thanh ghi: UBRR0H/L, UCSR0A
+      Bit: U2X0
+  * USART: Data bits, Parity, Stop
+      Thanh ghi: UCSR0C
+      Bit: UCSZ01:00, UPM01:00, USBS0
+  * USART: Synchronous mode, XCK
+      Thanh ghi: UCSR0C
+      Bit: UMSEL01:00, UCPOL0
+  * USART: Interrupts
+      Thanh ghi: UCSR0B
+      Bit: RXCIE0, TXCIE0, UDRIE0
+  * SPI
+      Thanh ghi: SPCR, SPSR
+      Bit: SPE, MSTR, CPOL, CPHA, DORD, SPR1:0, SPI2X
+  * TWI: frequency / slave address
+      Thanh ghi: TWBR, TWSR, TWAR
+      Bit: TWPS1:0, TWGCE
+  * ADC: reference, channel
+      Thanh ghi: ADMUX
+      Bit: REFS1:0, MUX3:0, ADLAR
+  * ADC: clock, interrupt, auto trigger
+      Thanh ghi: ADCSRA, ADCSRB
+      Bit: ADPS2:0, ADIE, ADATE, ADTS2:0
+  * Watchdog
+      Thanh ghi: WDTCSR
+      Bit: WDE, WDIE, WDP3:0
+  * Sleep / Power
+      Thanh ghi: SMCR, PRR
+      Bit: SM2:0, SE, PRxxx
+  * Clock source (fuse)
+      Thanh ghi: Fuse Low
+      Bit: CKSEL3:0, SUT1:0, CKDIV8, CKOUT
+  * Brown-out, EESAVE, RSTDISBL…
+      Thanh ghi: Fuse Extended / High
+      Bit: BODLEVEL2:0, EESAVE, RSTDISBL, SPIEN
+
+5.6. The "wrapper" functions are registers too, but cost nothing extra
+----------------------------------------------------------------------
+The macros generated by the tool (LED_HIGH, LED_READ…) are text substitution,
+not real functions. When compiling they disappear and only register
+instructions remain. A comparison measured on this machine (avr-gcc,
+ATmega328P, -Os):
+
+  * Turn on the LED on pin 13
+      Arduino: digitalWrite(13, HIGH);
+      AVR CodeWizard: LED_HIGH();
+  * The compiler produces
+      Arduino: a call to digitalWrite (66 instructions): looks up 3 tables in
+      flash, checks the PWM timers, disables/enables interrupts
+      AVR CodeWizard: 1 instruction: sbi 0x05, 5
+  * Time per call
+      Arduino: about 50 cycles ≈ 3 µs
+      AVR CodeWizard: 2 cycles = 0.125 µs
+  * The whole Blink program
+      Arduino: 924 byte flash
+      AVR CodeWizard: 214 byte flash
+
+The real functions such as read_adc() or usart_putc() are only a few lines and
+you can read all of them (see "What is behind it?" in each example). Nothing
+is hidden like in the Arduino libraries.
+
+  * Tip : You can always skip the wrapper macros and write the registers
+    directly in a USER CODE box, for example PORTB |= (1<<PORTB5); instead of
+    LED_HIGH();. Both give the same machine instruction.
+
+==============================================================================
+6. STEP-BY-STEP EXAMPLES (COMPARED WITH ARDUINO CODE)
+==============================================================================
+Each example has: the familiar Arduino code → the clicks in the window → the
+code you type into the USER CODE boxes → an explanation → the registers behind
+it (how the hardware is really configured). All examples use the ATmega328P on
+a 16 MHz crystal (like the Arduino Uno), except the last one which uses the
+ATtiny85.
+
+Common steps for every example:
+
+  1. Press New and choose the chip (ATmega328P or ATtiny85).
+  2. On the Chip & Clock / Fuse page: type the Project name and choose the
+     Project type (AVR-GCC or Arduino .ino).
+  3. Do the steps of the example itself (below).
+  4. Press Save and choose a folder. Open main.c (or the .ino) in an editor,
+     or paste the code into the right USER CODE box and save the file.
+  5. Press Build (F7) to compile and Flash (F8) to program. The first time
+     with a new chip: press Write fuses.
+
+  * Tip : Tip: after Save you can edit the code files in any editor
+    (Notepad++, VS Code, Arduino IDE). The next time you Save, the tool reads
+    the files again and keeps everything you wrote in the USER CODE boxes.
+
+6.1. Example 1: Blinking an LED (Blink)
+---------------------------------------
+
+> The familiar Arduino code
+
+    void setup() {
+      pinMode(13, OUTPUT);
+    }
+    
+    void loop() {
+      digitalWrite(13, HIGH);
+      delay(500);
+      digitalWrite(13, LOW);
+      delay(500);
+    }
+
+> Clicks in AVR CodeWizard
+  1. Pin D13 of the Uno is PB5 (pin 19). Click pin PB5 on the chip picture and
+     choose "GPIO Output = 0".
+  2. Click PB5 again, choose "Set label…" and type LED.
+  3. You do not need to write anything for setup(): the pinMode part is
+     already inside the generated gpio_init() function.
+
+> The code you type into the USER CODE boxes
+
+    /* USER CODE BEGIN WHILE */
+    LED_HIGH();
+    _delay_ms(500);
+    LED_LOW();
+    _delay_ms(500);
+    /* USER CODE END WHILE */
+
+> Explanation
+  - LED_HIGH() / LED_LOW() replace digitalWrite(13, HIGH/LOW). There is also
+    LED_TOGGLE() to flip the state.
+  - _delay_ms(500) replaces delay(500). With the Arduino (.ino) project type
+    you can keep using delay() normally.
+
+> What is behind it – which registers?
+This is the code the tool generated for this example (taken from the generated
+file; long lines are wrapped to fit the page):
+
+    #define LED_HIGH()    (PORTB |= (1<<5))
+    #define LED_LOW()     (PORTB &= ~(1<<5))
+    #define LED_TOGGLE()  (PINB = (1<<5))
+    /* Port B: Bit7=In(XTAL2) Bit6=In(XTAL1) Bit5=Out(LED) Bit4=In Bit3=In Bit2=In Bit1=In Bit0=In */
+    DDRB = (0<<DDB7) | (0<<DDB6) | (1<<DDB5) | (0<<DDB4) | (0<<DDB3) | (0<<DDB2) | (0<<DDB1) |
+           (0<<DDB0);
+    PORTB = (0<<PORTB7) | (0<<PORTB6) | (0<<PORTB5) | (0<<PORTB4) | (0<<PORTB3) | (0<<PORTB2) |
+            (0<<PORTB1) | (0<<PORTB0);
+
+  - DDRB (Data Direction Register B): each bit chooses the direction of one
+    pin of port B, 1 = output, 0 = input. (1<<DDB5) makes PB5 an output,
+    exactly pinMode(13, OUTPUT).
+  - PORTB: when a pin is an output, the bit is the output voltage level (1 = 5
+    V, 0 = 0 V). It starts at 0, so the LED is off.
+  - LED_HIGH() = PORTB |= (1<<5): OR with 0b00100000, sets only bit 5 and
+    keeps the others. The compiler produces exactly 1 machine instruction, sbi
+    0x05,5 (2 cycles = 0.125 µs at 16 MHz).
+  - LED_LOW() = PORTB &= ~(1<<5): AND with 0b11011111, clears only bit 5 (the
+    cbi instruction).
+  - LED_TOGGLE() = PINB = (1<<5): on the ATmega328P/ATtiny85, writing 1 to a
+    bit of PINx makes the hardware toggle the matching PORTx bit (datasheet,
+    I/O-Ports chapter, "Toggling the Pin").
+
+6.2. Example 2: Reading a push button (digitalRead)
+---------------------------------------------------
+
+> The familiar Arduino code
+
+    void setup() {
+      pinMode(13, OUTPUT);
+      pinMode(2, INPUT_PULLUP);
+    }
+    
+    void loop() {
+      if (digitalRead(2) == LOW)
+        digitalWrite(13, HIGH);
+      else
+        digitalWrite(13, LOW);
+    }
+
+> Clicks in AVR CodeWizard
+  1. PB5 (D13): "GPIO Output = 0", label LED (as in the Blink example).
+  2. PD2 (D2, pin 4): click, choose "GPIO Input pull-up", set the label
+     BUTTON.
+
+> The code you type into the USER CODE boxes
+
+    /* USER CODE BEGIN WHILE */
+    if (BUTTON_READ() == 0)
+        LED_HIGH();
+    else
+        LED_LOW();
+    /* USER CODE END WHILE */
+
+> Explanation
+  - BUTTON_READ() replaces digitalRead(2): it returns 0 (LOW) or 1 (HIGH).
+  - The button is connected between the pin and GND; when it is pressed you
+    read 0 because the pull-up is on.
+
+> What is behind it – which registers?
+This is the code the tool generated for this example (taken from the generated
+file; long lines are wrapped to fit the page):
+
+    #define BUTTON_READ()    ((PIND >> 2) & 1)
+    /* Port D: Bit7=In Bit6=In Bit5=In Bit4=In Bit3=In Bit2=In(BUTTON) Bit1=In Bit0=In */
+    DDRD = (0<<DDD7) | (0<<DDD6) | (0<<DDD5) | (0<<DDD4) | (0<<DDD3) | (0<<DDD2) | (0<<DDD1) |
+           (0<<DDD0);
+    PORTD = (0<<PORTD7) | (0<<PORTD6) | (0<<PORTD5) | (0<<PORTD4) | (0<<PORTD3) | (1<<PORTD2) |
+            (0<<PORTD1) | (0<<PORTD0);
+
+  - PD2 is an input (bit 2 of DDRD = 0) and bit 2 of PORTD = 1: for an input
+    pin, PORTx = 1 means the pull-up resistor inside the chip is on (20–50
+    kΩ). These two lines are exactly pinMode(2, INPUT_PULLUP).
+  - PIND is a read-only register with the real voltage level of the pins of
+    port D.
+  - BUTTON_READ() = ((PIND >> 2) & 1): shift right by 2 so bit 2 moves to
+    position 0, then & 1 to drop the other bits. The result is 0 or 1, like
+    digitalRead(2).
+
+6.3. Example 3: Serial: sending and receiving characters
+--------------------------------------------------------
+
+> The familiar Arduino code
+
+    void setup() {
+      Serial.begin(9600);
+      Serial.println("Hello!");
+    }
+    
+    void loop() {
+      if (Serial.available()) {
+        char c = Serial.read();
+        Serial.print("Got: ");
+        Serial.println(c);
+      }
+    }
+
+> Clicks in AVR CodeWizard
+  1. Open the USART0 page: tick Receiver and Transmitter (or click pin PD0 →
+     RXD, PD1 → TXD).
+  2. Baud rate = 9600.
+  3. Tick "RX interrupt + ring buffer" (to get usart_available()) and "Send
+     printf() to the USART".
+
+> The code you type into the USER CODE boxes
+
+    /* USER CODE BEGIN 2 */
+    printf("Hello!\r\n");
+    /* USER CODE END 2 */
+
+    /* USER CODE BEGIN WHILE */
+    if (usart_available()) {
+        char c = usart_getc();
+        printf("Got: %c\r\n", c);
+    }
+    /* USER CODE END WHILE */
+
+> Explanation
+  - Serial.begin(9600) → is already inside usart_init(); the speed is chosen
+    in the window.
+  - Serial.print / println → printf("...\r\n") or usart_puts("...").
+  - Serial.available() → usart_available(); Serial.read() → usart_getc().
+  - By default printf does not print floating-point numbers (%f); print
+    integers with %d, %u, %ld.
+  - With the .ino project type do not use Serial together with the USART
+    generated here (both fight for the same hardware).
+
+> What is behind it – which registers?
+This is the code the tool generated for this example (taken from the generated
+file; long lines are wrapped to fit the page):
+
+    /* USART0 */
+    static void usart_init(void)
+    {
+        /* USART0: 8N1, Rx On, Tx On, asynchronous normal */
+        /* Baud: 9600 (UBRR = 103, actual 9615, error +0.16%) */
+        UCSR0A = (0<<RXC0) | (0<<TXC0) | (0<<UDRE0) | (0<<FE0) | (0<<DOR0) | (0<<UPE0) |
+                 (0<<U2X0) | (0<<MPCM0);
+        UCSR0B = (1<<RXCIE0) | (0<<TXCIE0) | (0<<UDRIE0) | (1<<RXEN0) | (1<<TXEN0) | (0<<UCSZ02) |
+                 (0<<RXB80) | (0<<TXB80);
+        UCSR0C = (0<<UMSEL01) | (0<<UMSEL00) | (0<<UPM01) | (0<<UPM00) | (0<<USBS0) |
+                 (1<<UCSZ01) | (1<<UCSZ00) | (0<<UCPOL0);
+        UBRR0H = 0x00;
+        UBRR0L = 0x67;
+        fdev_setup_stream(&usart_stdout, usart_stream_putc, NULL, _FDEV_SETUP_WRITE);
+        stdout = &usart_stdout;
+    }
+    
+    /* USART Rx Complete */
+    ISR(USART_RX_vect)
+    {
+        char status = UCSR0A;
+        char data = UDR0;
+        if ((status & ((1<<FE0) | (1<<UPE0) | (1<<DOR0))) == 0)
+        {
+            rx_buffer[rx_wr_index++] = data;
+            if (rx_wr_index == RX_BUFFER_SIZE) rx_wr_index = 0;
+            if (++rx_counter == RX_BUFFER_SIZE)
+            {
+                rx_counter = 0;
+                rx_buffer_overflow = 1;
+            }
+        }
+        /* USER CODE BEGIN USART_RX_vect */
+    
+        /* USER CODE END USART_RX_vect */
+    }
+    
+    /* Send one byte (blocking) */
+    void usart_putc(char c)
+    {
+        while (!(UCSR0A & (1<<UDRE0)));
+        UDR0 = c;
+    }
+
+  - UBRR0 = 103 sets the baud rate. The datasheet formula (normal mode): UBRR
+    = F_CPU / (16 × baud) − 1 = 16 000 000 / (16 × 9600) − 1 ≈ 103. Real baud
+    rate = 16 000 000 / (16 × 104) = 9615, error +0.16 % (below about 2 % the
+    transmission is reliable). The tool calculates it and prints the error in
+    the comment.
+  - UCSR0B: RXEN0 / TXEN0 turn the receiver / transmitter on (the pins PD0 /
+    PD1 are now controlled by the USART). RXCIE0 enables the "one byte
+    received" interrupt.
+  - UCSR0C: UCSZ01:UCSZ00 = 11 → 8 data bits; UPM01:UPM00 = 00 → no parity;
+    USBS0 = 0 → 1 stop bit. That is the 8N1 frame, the same as
+    Serial.begin(9600).
+  - ISR(USART_RX_vect): every time a whole byte has been received the hardware
+    calls this function. It reads UDR0 and stores the byte in the ring buffer
+    rx_buffer. usart_available() only returns the number of bytes waiting in
+    the buffer. The Arduino Serial does exactly the same.
+  - usart_putc(): waits for the UDRE0 flag (data register empty), then writes
+    the byte to UDR0. The hardware shifts the bits out of the TX pin by
+    itself.
+
+6.4. Example 4: Reading an analog input (analogRead)
+----------------------------------------------------
+
+> The familiar Arduino code
+
+    void setup() {
+      Serial.begin(9600);
+    }
+    
+    void loop() {
+      int v = analogRead(A0);
+      Serial.println(v);
+      delay(200);
+    }
+
+> Clicks in AVR CodeWizard
+  1. Click pin PC0 (A0, pin 23) → "ADC0 (ADC)". The ADC is turned on and the
+     reference is AVCC, like Arduino.
+  2. Turn on the Transmitter + printf on the USART0 page as in the Serial
+     example (the Receiver is not needed).
+
+> The code you type into the USER CODE boxes
+
+    /* USER CODE BEGIN WHILE */
+    unsigned int v = read_adc(0);
+    printf("A0 = %u\r\n", v);
+    _delay_ms(200);
+    /* USER CODE END WHILE */
+
+> Explanation
+  - read_adc(0) replaces analogRead(A0); the number in brackets is the
+    channel: A0 = 0 … A5 = 5.
+  - The result is 0 … 1023 as in Arduino. To convert to mV: v * 5000UL / 1023.
+
+> What is behind it – which registers?
+This is the code the tool generated for this example (taken from the generated
+file; long lines are wrapped to fit the page):
+
+    #define ADC_VREF_TYPE ((0<<REFS1) | (1<<REFS0) | (0<<ADLAR))
+    
+    /* ADC */
+    static void adc_init(void)
+    {
+        /* ADC clock: 125 kHz (fosc/128); Vref: AVCC (can tu o AREF); 10-bit */
+        /* Auto trigger: Off */
+        ADMUX = ADC_VREF_TYPE | (0 & 0x0F);
+        ADCSRA = (1<<ADEN) | (0<<ADSC) | (0<<ADATE) | (1<<ADIF) | (0<<ADIE) | (1<<ADPS2) |
+                 (1<<ADPS1) | (1<<ADPS0);
+        ADCSRB = (0<<ACME) | (0<<ADTS2) | (0<<ADTS1) | (0<<ADTS0);
+        /* Digital input buffers off on analog pins */
+        DIDR0 = (0<<ADC5D) | (0<<ADC4D) | (0<<ADC3D) | (0<<ADC2D) | (0<<ADC1D) | (1<<ADC0D);
+    }
+    
+    /* Read the conversion result (10-bit) of one channel */
+    unsigned int read_adc(unsigned char adc_input)
+    {
+        ADMUX = ADC_VREF_TYPE | (adc_input & 0x0F);
+        _delay_us(10);                  /* input settling */
+        ADCSRA |= (1<<ADSC);
+        while ((ADCSRA & (1<<ADIF)) == 0);
+        ADCSRA |= (1<<ADIF);
+        return ADCW;
+    }
+
+  - ADMUX: REFS1:REFS0 = 01 → the reference voltage is AVCC (5 V), like
+    Arduino. The 4 low bits (MUX3:0) are the channel number, so read_adc(0)
+    selects ADC0 = pin PC0 = A0.
+  - ADCSRA: ADEN = 1 turns the ADC on. ADPS2:0 = 111 → divide the clock by
+    128: 16 MHz / 128 = 125 kHz. The datasheet asks for 50–200 kHz to get the
+    full 10 bits; the tool chooses the prescaler that fits F_CPU.
+  - read_adc(): write ADSC = 1 to start the conversion, wait until the ADIF
+    flag becomes 1 (done), clear ADIF by writing 1 to it (an AVR rule:
+    interrupt flags are cleared by writing 1), then read ADCW (ADCL and ADCH
+    combined into 10 bits).
+  - DIDR0: turns off the digital input buffer on pin ADC0, which reduces noise
+    and current when the pin is used only as analog.
+
+6.5. Example 5: PWM output (analogWrite)
+----------------------------------------
+
+> The familiar Arduino code
+
+    void loop() {
+      for (int i = 0; i < 256; i++) {
+        analogWrite(11, i);
+        delay(5);
+      }
+    }
+
+> Clicks in AVR CodeWizard
+  1. Click pin PB3 (D11, pin 17) → "OC2A (Timer2 PWM)".
+  2. The tool sets up Timer2 by itself: clk/64, Fast PWM, non-inverting output
+     OC2A → frequency 976 Hz. Pin PB3 becomes an output automatically.
+  3. (The Arduino Uno runs pin 11 at 490 Hz, in Phase Correct PWM mode. To get
+     exactly the same, choose Mode = "PWM Phase Correct (TOP=0xFF)" on the
+     Timer2 page.)
+
+> The code you type into the USER CODE boxes
+
+    /* USER CODE BEGIN WHILE */
+    for (int i = 0; i < 256; i++) {
+        OCR2A = i;
+        _delay_ms(5);
+    }
+    /* USER CODE END WHILE */
+
+> Explanation
+  - OCR2A = i replaces analogWrite(11, i): 255 = always on, 128 ≈ 50 %. Note
+    that OCR2A = 0 still leaves a very narrow pulse (1 timer tick), while
+    analogWrite(…, 0) in Arduino switches the pin off completely.
+  - The other PWM pins: D6 = OCR0A, D5 = OCR0B, D9 = OCR1A, D10 = OCR1B, D3 =
+    OCR2B (turn on the matching output on the Timer page).
+  - With the .ino project type do not use Timer0 for PWM (D5, D6) because
+    Timer0 belongs to millis().
+
+> What is behind it – which registers?
+This is the code the tool generated for this example (taken from the generated
+file; long lines are wrapped to fit the page):
+
+    /* Timer/Counter 2 */
+    static void timer2_init(void)
+    {
+        /* Clock: clk/64; Mode: Fast PWM (TOP=0xFF) */
+        /* Clock timer: 250 kHz  (tick 4 us) */
+        /* Fast PWM: 976.562 Hz, do phan giai 256 buoc */
+        ASSR = (0<<EXCLK) | (0<<AS2);
+        TCCR2A = (1<<COM2A1) | (0<<COM2A0) | (0<<COM2B1) | (0<<COM2B0) | (1<<WGM21) |
+                 (1<<WGM20);
+        TCNT2 = 0x00;
+        OCR2A = 0x00;
+        OCR2B = 0x00;
+        TCCR2B = (0<<WGM22) | (1<<CS22) | (0<<CS21) | (0<<CS20);
+        TIFR2 = (1<<OCF2B) | (1<<OCF2A) | (1<<TOV2);
+        TIMSK2 = (0<<OCIE2B) | (0<<OCIE2A) | (0<<TOIE2);
+    }
+
+  - TCCR2A: WGM21:WGM20 = 11 (and WGM22 = 0 in TCCR2B) → Fast PWM mode: the
+    counter TCNT2 counts 0 → 255 and then returns to 0.
+  - COM2A1:COM2A0 = 10 → non-inverting PWM: the OC2A pin goes to 1 when the
+    counter returns to 0 and to 0 when the counter equals OCR2A. So the larger
+    OCR2A is, the wider the pulse and the brighter the LED.
+  - TCCR2B: CS22:CS20 = 100 → clk/64: the counter advances every 4 µs, 256
+    steps = 1.024 ms → frequency 976.6 Hz. The tool prints this frequency in
+    the comment.
+  - TIMSK2 = 0: no interrupt is needed, the hardware creates the pulses by
+    itself and the CPU is completely free.
+
+6.6. Example 6: External interrupt (attachInterrupt)
+----------------------------------------------------
+
+> The familiar Arduino code
+
+    volatile int count = 0;
+    
+    void pressed() {
+      count++;
+      digitalWrite(13, !digitalRead(13));
+    }
+    
+    void setup() {
+      pinMode(13, OUTPUT);
+      pinMode(2, INPUT_PULLUP);
+      attachInterrupt(digitalPinToInterrupt(2), pressed, FALLING);
+    }
+    
+    void loop() {
+    }
+
+> Clicks in AVR CodeWizard
+  1. PB5: Output = 0, label LED. PD2: Input pull-up, label BUTTON.
+  2. Click PD2 → "INT0". On the "External int. / Pin change" page, "Trigger
+     on" = Falling edge (FALLING).
+  3. The generated code already contains the function ISR(INT0_vect) with the
+     USER CODE block INT0_vect: write the body of pressed() there.
+
+> The code you type into the USER CODE boxes
+
+    /* USER CODE BEGIN Variables */
+    volatile int count = 0;
+    /* USER CODE END Variables */
+
+    /* USER CODE BEGIN INT0_vect */
+    count++;
+    LED_TOGGLE();
+    /* USER CODE END INT0_vect */
+
+> Explanation
+  - attachInterrupt(…, FALLING) → turn on INT0 + choose Falling edge in the
+    window; the handler is ISR(INT0_vect).
+  - A variable shared between an interrupt and the main loop must be declared
+    volatile (as in Arduino).
+  - D3 is INT1. Other pins use PCINT (pin change interrupt) on the Ports page,
+    column PCINT.
+
+> What is behind it – which registers?
+This is the code the tool generated for this example (taken from the generated
+file; long lines are wrapped to fit the page):
+
+    /* INT0: On, Falling edge; INT1: Off */
+    EICRA = (0<<ISC11) | (0<<ISC10) | (1<<ISC01) | (0<<ISC00);
+    EIMSK = (0<<INT1) | (1<<INT0);
+    EIFR = (1<<INTF1) | (1<<INTF0);
+    
+    /* External Interrupt 0 */
+    ISR(INT0_vect)
+    {
+        /* USER CODE BEGIN INT0_vect */
+    count++;
+    LED_TOGGLE();
+    
+        /* USER CODE END INT0_vect */
+    }
+
+  - EICRA: ISC01:ISC00 = 10 → the INT0 interrupt happens on the falling edge
+    (FALLING). The other values: 00 = low level, 01 = any change (CHANGE), 11
+    = rising edge (RISING).
+  - EIMSK: bit INT0 = 1 allows the INT0 interrupt.
+  - EIFR: writing 1 to INTF0 clears an old flag (if any), so the program does
+    not jump into the interrupt right after it is enabled.
+  - sei() sets the I bit in the SREG register, the "master switch" of all
+    interrupts.
+  - ISR(INT0_vect): avr-gcc puts the address of this function into the INT0
+    slot of the interrupt vector table. When a falling edge comes, the CPU
+    jumps here by itself. The Arduino attachInterrupt() does the same but adds
+    one more call through a pointer.
+
+6.7. Example 7: Counting time in 1 ms steps (millis)
+----------------------------------------------------
+
+> The familiar Arduino code
+
+    unsigned long previous = 0;
+    
+    void loop() {
+      if (millis() - previous >= 1000) {
+        previous += 1000;
+        digitalWrite(13, !digitalRead(13));
+      }
+    }
+
+> Clicks in AVR CodeWizard
+  1. PB5: Output = 0, label LED.
+  2. Timer1 page: press "Calculate from interrupt period…" and enter 1 (ms).
+     The tool sets clk/64, CTC, OCR1A = 249 and turns on the Compare Match A
+     interrupt.
+
+> The code you type into the USER CODE boxes
+
+    /* USER CODE BEGIN Variables */
+    volatile unsigned long tick_ms = 0;
+    /* USER CODE END Variables */
+
+    /* USER CODE BEGIN 0 */
+    unsigned long get_ms(void)
+    {
+        unsigned long t;
+        cli();
+        t = tick_ms;
+        sei();
+        return t;
+    }
+    /* USER CODE END 0 */
+
+    /* USER CODE BEGIN TIMER1_COMPA_vect */
+    tick_ms++;
+    /* USER CODE END TIMER1_COMPA_vect */
+
+    /* USER CODE BEGIN WHILE */
+    static unsigned long previous = 0;
+    if (get_ms() - previous >= 1000) {
+        previous += 1000;
+        LED_TOGGLE();
+    }
+    /* USER CODE END WHILE */
+
+> Explanation
+  - The Timer1 interrupt runs every 1 ms and increments tick_ms; get_ms()
+    plays the role of millis().
+  - cli()/sei() when reading a 4-byte variable so that an interrupt cannot cut
+    in halfway.
+  - With the .ino project type millis() already exists; use this method when
+    you need a tick of your own (for example 100 µs).
+
+> What is behind it – which registers?
+This is the code the tool generated for this example (taken from the generated
+file; long lines are wrapped to fit the page):
+
+    /* Timer/Counter 1 */
+    static void timer1_init(void)
+    {
+        /* Clock: clk/64; Mode: CTC (TOP=OCR1A) */
+        /* Clock timer: 250 kHz  (tick 4 us) */
+        /* So khop moi 250 tick -> 1 ms  (1 kHz) */
+        TCCR1A = (0<<COM1A1) | (0<<COM1A0) | (0<<COM1B1) | (0<<COM1B0) | (0<<WGM11) |
+                 (0<<WGM10);
+        TCNT1H = 0x00;
+        TCNT1L = 0x00;
+        ICR1H = 0x00;
+        ICR1L = 0x00;
+        OCR1AH = 0x00;
+        OCR1AL = 0xF9;
+        OCR1BH = 0x00;
+        OCR1BL = 0x00;
+        TCCR1B = (0<<ICNC1) | (0<<ICES1) | (0<<WGM13) | (1<<WGM12) | (0<<CS12) | (1<<CS11) |
+                 (1<<CS10);
+        TIFR1 = (1<<ICF1) | (1<<OCF1B) | (1<<OCF1A) | (1<<TOV1);
+        TIMSK1 = (0<<ICIE1) | (0<<OCIE1B) | (1<<OCIE1A) | (0<<TOIE1);
+    }
+
+  - TCCR1B: WGM13:WGM10 = 0100 (bit WGM12 = 1) → CTC mode: the counter counts
+    up to OCR1A and returns to 0 by itself. CS12:CS10 = 011 → clk/64: 16 MHz /
+    64 = 250 kHz, one tick every 4 µs.
+  - OCR1A = 249 (0x00F9): counting 0, 1, …, 249 is 250 ticks × 4 µs = 1 ms. It
+    is 249 and not 250 because the counter starts from 0. The "Calculate from
+    interrupt period…" button calculates this value for you.
+  - TIMSK1: OCIE1A = 1 → every time there is a match, the hardware calls
+    ISR(TIMER1_COMPA_vect).
+  - A 16-bit register is written in 2 halves, the high byte (H) first and the
+    low byte (L) second. The datasheet requires this order because the AVR
+    uses one shared temporary register for all 16-bit registers.
+  - In get_ms(), cli() / sei() are needed because reading a 32-bit variable
+    takes 4 instructions. If an interrupt cuts in halfway you read half old
+    and half new. The Arduino millis() also disables interrupts while reading.
+
+6.8. Example 8: I2C: scanning addresses (Wire)
+----------------------------------------------
+
+> The familiar Arduino code
+
+    #include <Wire.h>
+    
+    void setup() {
+      Serial.begin(9600);
+      Wire.begin();
+      for (byte a = 1; a < 127; a++) {
+        Wire.beginTransmission(a);
+        if (Wire.endTransmission() == 0) {
+          Serial.print("Found: 0x");
+          Serial.println(a, HEX);
+        }
+      }
+    }
+
+> Clicks in AVR CodeWizard
+  1. Click pin PC4 (A4) → "SDA (TWI/I2C)". TWI page: Role = Master, frequency
+     100 kHz.
+  2. Turn on the Transmitter + printf on the USART0 page.
+
+> The code you type into the USER CODE boxes
+
+    /* USER CODE BEGIN 2 */
+    for (unsigned char a = 1; a < 127; a++) {
+        if (i2c_start(a << 1))
+            printf("Found: 0x%02X\r\n", a);
+        i2c_stop();
+    }
+    /* USER CODE END 2 */
+
+> Explanation
+  - i2c_start(address << 1) starts the transfer and sends the write address;
+    it returns 1 if the device answers (ACK).
+  - Read: i2c_start((address << 1) | 1), then i2c_read(1) for the middle
+    bytes, i2c_read(0) for the last byte, and finally i2c_stop().
+  - Ghi: i2c_start(dia_chi << 1); i2c_write(byte); …; i2c_stop().
+
+> What is behind it – which registers?
+This is the code the tool generated for this example (taken from the generated
+file; long lines are wrapped to fit the page):
+
+    /* TWI (I2C) master */
+    static void i2c_init(void)
+    {
+        /* TWI master, SCL = 100 kHz (TWBR = 72, prescaler = 1) */
+        TWSR = (0<<TWPS1) | (0<<TWPS0);
+        TWBR = 0x48;
+        TWCR = (0<<TWINT) | (0<<TWEA) | (0<<TWSTA) | (0<<TWSTO) | (0<<TWWC) | (1<<TWEN) |
+               (0<<TWIE);
+    }
+    
+    /* I2C start + address. addr_rw = (7-bit address << 1) | R/W. Returns 1 if ACKed */
+    unsigned char i2c_start(unsigned char addr_rw)
+    {
+        unsigned char st;
+        TWCR = (1<<TWINT) | (1<<TWSTA) | (1<<TWEN);
+        while (!(TWCR & (1<<TWINT)));
+        st = TWSR & 0xF8;
+        if (st != 0x08 && st != 0x10) return 0;
+        TWDR = addr_rw;
+        TWCR = (1<<TWINT) | (1<<TWEN);
+        while (!(TWCR & (1<<TWINT)));
+        st = TWSR & 0xF8;
+        return (st == 0x18 || st == 0x40);
+    }
+
+  - TWBR = 72, prescaler (TWPS) = 1: SCL = F_CPU / (16 + 2 × TWBR × 4^TWPS) =
+    16 000 000 / (16 + 144) = 100 kHz. You only type 100 kHz, the tool finds
+    TWBR and TWPS.
+  - TWCR is the "control panel" of I2C. Each step sends a command by writing
+    TWINT = 1 (clear the flag) together with TWSTA (generate START), TWSTO
+    (generate STOP) or TWEA (answer with ACK), then waits until TWINT becomes
+    1 again, which means the hardware has finished that step.
+  - TWSR & 0xF8 is the status code (a table in the datasheet, chapter 2-wire
+    Serial Interface): 0x08 = START sent, 0x18 = address + write was ACKed,
+    0x40 = address + read was ACKed, 0x28 = data byte was ACKed. i2c_start()
+    returns 1 when it receives 0x18 or 0x40.
+
+6.9. Example 9: ATtiny85: an LED that follows a potentiometer
+-------------------------------------------------------------
+
+> The familiar Arduino code
+
+    void setup() {
+      pinMode(0, OUTPUT);
+    }
+    
+    void loop() {
+      if (analogRead(A1) > 512)
+        digitalWrite(0, HIGH);
+      else
+        digitalWrite(0, LOW);
+    }
+
+> Clicks in AVR CodeWizard
+  1. Choose Chip = ATtiny85. The default clock source is the internal 8 MHz
+     RC.
+  2. PB0 (pin 5): Output = 0, label LED.
+  3. Click PB2 (pin 7) → "ADC1 (ADC)". The reference is VCC.
+
+> The code you type into the USER CODE boxes
+
+    /* USER CODE BEGIN WHILE */
+    if (read_adc(1) > 512)
+        LED_HIGH();
+    else
+        LED_LOW();
+    /* USER CODE END WHILE */
+
+> Explanation
+  - On the ATtiny85: A1 = PB2, A2 = PB4, A3 = PB3; the channel number of
+    read_adc() is the number after the letter A.
+  - Remember to write the fuses once (the Write fuses button) so the chip runs
+    at the right 8 MHz; a new chip runs at 1 MHz.
+
+> What is behind it – which registers?
+This is the code the tool generated for this example (taken from the generated
+file; long lines are wrapped to fit the page):
+
+    DDRB = (0<<DDB5) | (0<<DDB4) | (0<<DDB3) | (0<<DDB2) | (0<<DDB1) | (1<<DDB0);
+    #define ADC_VREF_TYPE ((0<<REFS1) | (0<<REFS0) | (0<<ADLAR) | (0<<REFS2))
+    
+    /* ADC */
+    static void adc_init(void)
+    {
+        /* ADC clock: 125 kHz (fosc/64); Vref: VCC; 10-bit */
+        /* Auto trigger: Off */
+        ADMUX = ADC_VREF_TYPE | (1 & 0x0F);
+        ADCSRA = (1<<ADEN) | (0<<ADSC) | (0<<ADATE) | (1<<ADIF) | (0<<ADIE) | (1<<ADPS2) |
+                 (1<<ADPS1) | (0<<ADPS0);
+        ADCSRB = (0<<ACME) | (0<<ADTS2) | (0<<ADTS1) | (0<<ADTS0);
+        /* Digital input buffers off on analog pins */
+        DIDR0 = (0<<ADC0D) | (0<<ADC2D) | (0<<ADC3D) | (1<<ADC1D);
+    }
+
+  - The ATtiny85 has only port B (PB0…PB5), so there are only DDRB / PORTB /
+    PINB. Bit 0 of DDRB = 1 → PB0 is an output.
+  - ADMUX: REFS2:REFS0 = 000 → the reference is VCC. MUX3:0 = 0001 → channel
+    ADC1 = pin PB2.
+  - ADCSRA: ADPS2:0 = 110 → divide by 64: 8 MHz / 64 = 125 kHz (within 50–200
+    kHz).
+  - The register names are the same as on the ATmega328P (ADMUX, ADCSRA) but
+    the position and meaning of a few bits differ. For example the ATtiny85
+    has an extra REFS2, and its MUX channel table is different too. By hand it
+    is very easy to mix them up; the tool generates the right code for each
+    chip.
+All the examples above were compiled for both the AVR-GCC and the Arduino
+(.ino) project types with the command python tools\guide_examples.py.
+
+==============================================================================
+7. MAIN WINDOW
+==============================================================================
+  [Figure 1 – Main window (ATmega328P, AVR-GCC project type) – see the Word version]
+
+  * Top toolbar
+      Function: New, Open, Save, Save as; choose the Chip (ATmega328P /
+      ATtiny85), the Package and the Language.
+  * Bottom toolbar
+      Function: Build (F7), Flash (F8), Write fuses, choose the Programmer and
+      the Port, Copy code.
+  * Left column
+      Function: List of configuration pages: Chip & Clock, Ports, External
+      interrupts, Timer, USART, SPI, TWI, ADC, Analog Comparator, Watchdog,
+      Sleep/Power.
+  * Middle
+      Function: The configuration form of the selected page.
+  * Top right
+      Function: The chip picture. Pin colours: green = output, blue = input,
+      turquoise = pull-up, orange = peripheral, purple = analog, grey =
+      system, red = conflict.
+  * Bottom right
+      Function: Tabs Code (the File box selects which file to view), Fuse,
+      Makefile / arduino-cli, Warnings, Output.
+  * Status bar
+      Function: F_CPU, the fuse values and the number of warnings.
+
+The code is regenerated immediately every time you change a setting.
+
+==============================================================================
+8. STEPS TO CREATE A PROJECT
+==============================================================================
+  1. Choose the Chip and the Package on the toolbar.
+  2. On the Chip & Clock / Fuse page: set the project name, choose the Project
+     type and whether to split the files, choose the clock source and the
+     fuses.
+  3. Configure the pins: click a pin on the chip picture, or use the Ports
+     (GPIO) page.
+  4. Turn on the peripherals you need on the pages on the left.
+  5. Look at the Warnings tab and fix what it reports.
+  6. Press Save (Ctrl+S). The first time it asks for a Name and a Folder; the
+     project is created in <Folder>\<Name>\<Name>.avrw.
+  7. Write your code between the USER CODE BEGIN / END pairs in the generated
+     files.
+  8. Build (F7), Flash (F8). Write the fuses once when you change the clock or
+     the fuses.
+
+==============================================================================
+9. TRANG CHIP & CLOCK / FUSE
+==============================================================================
+
+9.1. Project
+------------
+  - Project name: used for the folder name and the name of the .ino sketch.
+  - Skip init of unused peripherals: when on, the code is more compact; when
+    off, every peripheral gets an init function that writes the default
+    values, like in CodeVision.
+
+9.2. Code output
+----------------
+  * Project type
+      Meaning: AVR-GCC (main.c + Makefile) or Arduino (.ino sketch).
+  * One .c/.h file per peripheral
+      Meaning: Turn on to get timer.c/h, usart.c/h… The pin labels are in
+      main.h (AVR-GCC) or board.h (Arduino).
+  * Board Arduino
+      Meaning: Only shown when Arduino is chosen: Uno, Nano, Nano (old
+      bootloader), Pro Mini 5 V / 3.3 V; ATtiny85 RC 1/8 MHz, PLL 16 MHz,
+      crystal 8/16/20 MHz.
+  * Set clock from board
+      Meaning: Changes the Clock source so it matches the selected board.
+
+  [Figure 2 – Arduino project type, split files turned on, viewing usart.h – see the Word version]
+
+9.3. Clock source and fuses
+---------------------------
+  - Clock source: internal RC 8 MHz, RC 128 kHz, external crystal, external
+    clock, PLL (ATtiny85)… The tool calculates CKSEL/SUT for you.
+  - CKDIV8: divide the clock by 8 (fuse). Run-time prescaler: writes CLKPR in
+    the code.
+  - The F_CPU box shows the real frequency and the Low/High/Ext fuse values.
+  - Other fuses: BOD, EESAVE, WDTON, SPIEN, DWEN, RSTDISBL, boot size,
+    BOOTRST, SELFPRGEN.
+
+  !! WARNING: setting RSTDISBL or DWEN, or clearing SPIEN, takes away the
+     ability to program through ISP. To program again you need a high-voltage
+     programmer (HVPP/HVSP). The tool asks for confirmation before it writes
+     these fuses.
+
+==============================================================================
+10. CONFIGURING PINS
+==============================================================================
+
+10.1. Clicking on the chip picture
+----------------------------------
+Click a pin to open a menu: Input, Input pull-up, Output 0/1, or the alternate
+function of that pin (TXD, RXD, XCK, OC1A, ADC3, SDA, SCL, INT0, PCINTx…).
+Choosing an alternate function turns on the matching peripheral. A pin used by
+two functions turns red.
+
+10.2. Trang Ports (GPIO)
+------------------------
+  [Figure 3 – Ports (GPIO) page – see the Word version]
+
+Every pin has Mode, Label and PCINT. When you set a Label (for example LED),
+the code gets the macros:
+
+    LED_HIGH();   LED_LOW();   LED_TOGGLE();   LED_READ();
+    LED_PORT, LED_DDR, LED_PINREG, LED_BIT
+
+==============================================================================
+11. PERIPHERAL
+==============================================================================
+  * External int. / Pin change
+      Main contents: INT0, INT1 (rising/falling edge/low level), PCINT for
+      each pin.
+      Generated functions / variables: ISR(INT0_vect), ISR(PCINTx_vect)
+  * Timer0 / Timer1 / Timer2
+      Main contents: Prescaler, mode (Normal, CTC, Fast PWM, Phase-correct),
+      OCRxA/B, outputs OCx, OVF/COMPA/COMPB interrupts, Input capture
+      (Timer1). Timer2 has an async mode with 32.768 kHz. Timer1 of the
+      ATtiny85 can use the 64 MHz PLL.
+      Generated functions / variables: ISR(TIMERx_..._vect)
+  * USART0 (ATmega328P)
+      Main contents: Mode: asynchronous, synchronous master, synchronous slave
+      (pin XCK = PD4), XCK polarity, baud rate (with its error), U2X, frame
+      format, RX/TX/UDRE interrupts, RX ring buffer, printf.
+      Generated functions / variables: usart_putc, usart_puts,
+      usart_available, usart_getc, printf
+  * SPI (ATmega328P)
+      Main contents: Master/slave, mode 0–3, SCK speed, bit order, interrupt.
+      Generated functions / variables: spi_transfer (when the SPI interrupt is
+      off)
+  * TWI (I2C) (ATmega328P)
+      Main contents: Master: SCL frequency, pull-up. Slave: 7-bit address,
+      general call, buffer size.
+      Generated functions / variables: Master: i2c_start, i2c_write,
+      i2c_read(ack), i2c_stop. Slave: twi_rx_buf, twi_rx_count, twi_rx_done,
+      twi_tx_buf
+  * USI (ATtiny85)
+      Main contents: SPI (DO=PB1, DI=PB0, USCK=PB2) or I2C master.
+      Generated functions / variables: usi_spi_transfer; usi_i2c_start,
+      usi_i2c_write, usi_i2c_read, usi_i2c_stop, usi_i2c_probe
+  * ADC
+      Main contents: Reference, prescaler, channel selection, left-adjust 8
+      bit, trigger source, interrupt.
+      Generated functions / variables: read_adc(ch)
+  * Analog Comparator
+      Main contents: Inputs, edge interrupt, trigger of Input capture.
+      Generated functions / variables: AC_OUTPUT()
+  * Watchdog
+      Main contents: Off / interrupt / reset / interrupt + reset, time-out.
+      Generated functions / variables: ISR(WDT_vect); in reset mode a wdr
+      instruction is added to the loop
+  * Sleep / Power
+      Main contents: Sleep mode, stop the clocks of unused peripherals (PRR).
+      Generated functions / variables: enter_sleep()
+
+11.1. Calculating a timer from the interrupt period
+---------------------------------------------------
+  [Figure 4 – Timer1 page – see the Word version]
+
+Press "Calculate from interrupt period…" and enter the wanted period (for
+example 1 ms or 1 s). The tool chooses the prescaler, the CTC mode and the OCR
+value with the smallest error.
+
+11.2. Synchronous USART
+-----------------------
+  - Master: XCK (PD4) is an output, XCK frequency = F_CPU / (2·(UBRR+1)).
+  - Slave: XCK is an input and the clock comes from the master; XCK must not
+    exceed F_CPU/4.
+  - In synchronous mode U2X is turned off automatically.
+
+11.3. TWI slave
+---------------
+Example that handles data sent by the master, placed in the main loop:
+
+    if (twi_rx_done) {
+        twi_rx_done = 0;
+        /* twi_rx_buf[0 .. twi_rx_count-1] is the data just received */
+        twi_tx_buf[0] = twi_rx_buf[0] + 1;   /* data returned when the master reads */
+    }
+
+==============================================================================
+12. WRITING YOUR OWN CODE (USER CODE)
+==============================================================================
+Write code only between the comment pairs:
+
+    /* USER CODE BEGIN WHILE */
+        LED_TOGGLE();
+        _delay_ms(500);
+    /* USER CODE END WHILE */
+
+  - Every time you Save, the tool regenerates the files but keeps the code
+    inside the USER CODE blocks.
+  - Code inside an interrupt handler follows that handler, even if you change
+    the output type (for example from main.c to timer.c and then to .ino).
+  - If you turn off an interrupt that has code, the code is kept in the USER
+    CODE 4 block as #if 0 … #endif so it is not lost.
+  - Old generated files that are no longer used (for example main.c after
+    switching to .ino) are moved to the _old/ folder.
+  - Code written outside the USER CODE blocks will be overwritten.
+  * Includes, Defines, Variables, Prototypes
+      Location: Top of the file
+  * 0
+      Location: Before main() / setup(): your functions
+  * 1
+      Location: Start of main() / setup(), before the initialisation
+  * 2
+      Location: After the initialisation and sei()
+  * WHILE
+      Location: Inside while(1) or loop()
+  * Vector name (for example TIMER1_COMPA_vect)
+      Location: Inside the matching interrupt handler
+  * 4
+      Location: End of the file
+
+==============================================================================
+13. BUILD, PROGRAM THE CHIP, WRITE THE FUSES
+==============================================================================
+
+13.1. AVR-GCC project type
+--------------------------
+  - Build (F7): saves the project and runs avr-gcc, creating build\main.hex.
+    The result is shown in the Output tab.
+  - Flash (F8): builds and then calls avrdude with the Programmer and Port you
+    chose.
+  - You can also build outside the tool with the make command in the project
+    folder, or add the .c files to Microchip Studio.
+
+13.2. Arduino project type
+--------------------------
+  - Build (F7): arduino-cli compile with the selected board.
+  - Upload (F8): if Programmer = "Arduino bootloader" the upload goes through
+    the COM port (you must enter the Port, for example COM3). If you choose
+    USBasp, Arduino as ISP… the upload goes through the programmer (the
+    ATtiny85 always uses this way).
+  - The project folder is the sketch folder and can be opened with the Arduino
+    IDE.
+
+13.3. Supported programmers
+---------------------------
+USBasp, Arduino bootloader (Uno/Nano), Arduino as ISP (stk500v1, 19200),
+AVRISP, STK500v2 / AVRISP mkII clone, USBtinyISP, Atmel-ICE (ISP), PICkit 4
+(ISP).
+
+13.4. Ghi fuse
+--------------
+Press Write fuses. The tool shows the Low/High/Ext values and the F_CPU after
+writing, asks for confirmation and only then runs avrdude. The avrdude command
+is also in the Fuse tab if you want to run it by hand.
+
+  !! A new ATtiny85/ATmega328P runs on the 8 MHz RC divided by 8 = 1 MHz. If
+     you choose an external crystal, write the fuses only after the crystal is
+     fitted; otherwise the chip will not run until it gets a clock.
+
+==============================================================================
+14. NOTES FOR USING IT WITH ARDUINO
+==============================================================================
+  [Figure 5 – Warnings tab with the Arduino project type – see the Word version]
+
+  - Timer0 drives millis() and delay(). Do not enable the Timer0 overflow
+    interrupt: the sketch will fail to compile because the ISR clashes with
+    the core.
+  - Do not use Serial together with the USART generated by the tool; do not
+    use Wire together with the TWI.
+  - Do not use the run-time CLKPR prescaler: millis(), delay() and Serial
+    would be wrong.
+  - Reconfiguring Timer1/Timer2 makes analogWrite() on those pins wrong.
+  - The clock in the tool must match the board; if not, the compile shows a
+    #warning line. Use the "Set clock from board" button.
+
+==============================================================================
+15. FILE PROJECT
+==============================================================================
+  * <Name>.avrw
+      Description: Configuration (JSON). Open it again with the Open button.
+  * main.c, Makefile
+      Description: AVR-GCC project type.
+  * <Name>.ino
+      Description: Arduino project type.
+  * main.h / board.h
+      Description: When files are split: pin labels and shared includes.
+  * timer.c/h, usart.c/h, …
+      Description: When files are split: one pair per peripheral.
+  * build\
+      Description: File .elf / .hex sau khi build.
+  * _old\
+      Description: Old generated files that are no longer used.
+
+==============================================================================
+16. TROUBLESHOOTING
+==============================================================================
+  * "avr-gcc / avrdude not found"
+      What to do: Install the Arduino IDE or Microchip Studio, or add the bin
+      folder to PATH.
+  * "arduino-cli not found"
+      What to do: Install Arduino CLI or Arduino IDE 2.
+  * avrdude says "cannot set sck period" / "target doesn't answer"
+      What to do: Check the ISP wiring, the power to the chip, and that the
+      chip has a clock (crystal fuse set but no crystal fitted).
+  * A pin is red
+      What to do: Two functions share one pin; look at the Warnings tab to see
+      which pin.
+  * Arduino build fails with "multiple definition of __vector_16"
+      What to do: Turn off the Timer0 overflow interrupt (the Arduino core
+      already uses it).
+  * Code lost after saving
+      What to do: Only code inside the USER CODE blocks is kept. Look at the
+      USER CODE 4 block (#if 0) and at the _old\ folder.
+
+==============================================================================
+17. TESTING
+==============================================================================
+Run python tests\regress.py 150 12: generates 150 random configurations per
+chip and compiles them as one file and as split files with avr-gcc -Wall
+-Wextra -Werror; plus 12 configurations per chip exported as .ino and compiled
+with arduino-cli.
+
+Run python tools\guide_examples.py: compiles all the examples of this guide
+(AVR-GCC and Arduino project types). Regenerate the documents with: python
+tools\make_guide.py.
+
